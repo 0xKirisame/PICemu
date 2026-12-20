@@ -1,0 +1,81 @@
+{
+  "name": "pic24-lab",
+  "productName": "PIC24 Lab",
+  "version": "1.0.0",
+  "description": "A visual PIC24HJ32GP202 emulator, C IDE and virtual electronics lab for macOS.",
+  "author": "PIC24 Lab",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/main/main.js",
+  "scripts": {
+    "dev": "vite",
+    "build:renderer": "vite build",
+    "start": "electron .",
+    "dev:electron": "npm run build:renderer && electron .",
+    "fetch:xc16": "bash scripts/fetch-xc16.sh",
+    "test": "node --test tests/*.test.mjs",
+    "test:examples": "node --test tests/examples.test.mjs",
+    "package": "npm run build:renderer && electron-builder --mac dir",
+    "dist": "npm run build:renderer && electron-builder --mac dmg zip"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-cpp": "^6.0.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/lint": "^6.9.8",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/ibm-plex-sans": "^5.3.1",
+    "@lezer/highlight": "^1.2.5",
+    "codemirror": "^6.0.2",
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "vite": "^8.4.4"
+  },
+  "build": {
+    "appId": "dev.pic24lab.studio",
+    "productName": "PIC24 Lab",
+    "copyright": "PIC24 Lab — emulator core portions MIT (silinx-pic24)",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "src/main/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/xc16",
+        "to": "xc16"
+      }
+    ],
+    "asar": true,
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "icon": "build/icon.icns",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "darkModeSupport": true,
+      "minimumSystemVersion": "12.0",
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ]
+    }
+  }
+}

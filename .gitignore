@@ -1,0 +1,9 @@
+node_modules/
+dist/
+release/
+vendor/xc16/
+build/icon.iconset/
+*.log
+.DS_Store
+tests/.tmp/
+coverage/
