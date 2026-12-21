@@ -98,9 +98,9 @@ Parts in the `ADD PART` palette and how their terminals behave:
 
 | Part | Wiring options | Electrical/behaviour model |
 |---|---|---|
-| LED | any I/O pin + `HIGH` or `LOW` | `HIGH`: anode → pin, cathode → GND (lit when pin is high). `LOW`: anode → 3V3, cathode → pin (lit when pin is low). PWM on OC1/OC2 changes brightness. |
-| Pushbutton | any I/O pin + `HIGH` or `LOW` | Momentary. `LOW` (default): pin → GND when pressed, pull-up when open. `HIGH`: pin → 3V3 when pressed, pull-down when open. |
-| Slide switch | any I/O pin + `HIGH` or `LOW` | Same electrical model as a pushbutton, but latched on click. |
+| LED | any I/O pin + `HIGH` or `LOW` | `HIGH`: anode → pin, cathode → GND (lit when the pin is driven high). `LOW`: anode → 3V3, cathode → pin (lit when the pin is driven low). The pin must be an output (`TRIS = 0`) or a peripheral output; an input pin is high-impedance and leaves the LED off. PWM on OC1/OC2 changes brightness. |
+| Pushbutton | any I/O pin + `HIGH` or `LOW` | Momentary. `LOW` (default): pin → GND when pressed, pull-up when open — so the pin reads `0` when pressed and `1` when released. `HIGH`: pin → 3V3 when pressed (reads `1`), pull-down when open (reads `0`). |
+| Slide switch | any I/O pin + `HIGH` or `LOW` | Same electrical model as a pushbutton, but latched on click. With `LOW` wiring, `OFF` reads `1` and `ON` reads `0`. |
 | Potentiometer | analog-capable pin (`AN0–AN12`) | Wiper drives that pin's ADC channel, 0–3.3 V slider. |
 | Temperature sensor | analog-capable pin | TC1047A: 0.5 V + 10 mV/°C (−20…80 °C). |
 | Light sensor | analog-capable pin | 0–1000 lx → 0–3.3 V. |

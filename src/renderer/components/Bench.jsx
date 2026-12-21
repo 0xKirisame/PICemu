@@ -208,12 +208,20 @@ function PartCard({ part, snapshot, pps, onConfigure, onInteract, onRemove, onOp
   if (part.type === 'led') {
     const st = snap.pins[part.pin];
     const oc = st?.output ? snap.oc.find((o) => `OC${o.channel}` === st.output) : null;
+    // An LED only lights when the pin actively drives it: a GPIO output (TRIS = 0) or a peripheral
+    // output (OC/PPS/I2C). A pin configured as an input is high-impedance, so it sources no current.
+    const driven = !!st && (st.tris === 0 || !!(st.output && st.output !== 'GPIO'));
+    const pinLevel = st?.level ?? 0;
     let intensity, pwm = false;
     if (oc && oc.enabled && oc.pwm) { pwm = true; intensity = oc.duty; }
-    else intensity = st?.level ? 1 : 0;
+    else intensity = pinLevel ? 1 : 0;
     if (part.activeLow) intensity = 1 - intensity;
+    if (!driven) intensity = 0;
     intensity = clamp01(intensity);
     const on = intensity > 0.015;
+    const stateTitle = driven
+      ? `${part.label}: ${part.pin} driven ${pinLevel ? 'HIGH (1)' : 'LOW (0)'}`
+      : `${part.label}: ${part.pin} is an input (high-impedance). Set its TRIS bit to 0 to drive the LED.`;
     titleText = 'LED';
     body = (
       <>
@@ -221,7 +229,10 @@ function PartCard({ part, snapshot, pps, onConfigure, onInteract, onRemove, onOp
           <div className={`led ${on ? 'on' : ''}`} style={{ '--i': on ? intensity : 0 }} title={`${part.label} · ${part.pin}`}>
             <span className="led-shine" />
           </div>
-          <span className="part-state">{pwm ? `PWM ${Math.round(intensity * 100)}%` : on ? 'ON' : 'OFF'}</span>
+          <span className="part-state" title={stateTitle}>
+            {pwm ? `PWM ${Math.round(intensity * 100)}%` : on ? 'ON' : 'OFF'}
+            <em>{part.pin} = {pinLevel}{driven ? '' : ' · input'}</em>
+          </span>
         </div>
         <div className="part-wire-row">
           <PinSelect value={part.pin} onChange={(pin) => onConfigure(part.id, { pin })} title={`${part.label} signal pin`} />
@@ -246,7 +257,12 @@ function PartCard({ part, snapshot, pps, onConfigure, onInteract, onRemove, onOp
           >
             <span className="push-inner" />
           </button>
-          <span className="part-state">{part.asserted ? 'CLOSED' : 'OPEN'}<em>{part.activeLow ? 'to GND' : 'to 3V3'}</em></span>
+          <span
+            className="part-state"
+            title={part.activeLow ? 'LOW wiring: closed to GND (pin reads 0), open pulled up (pin reads 1)' : 'HIGH wiring: closed to 3V3 (pin reads 1), open pulled down (pin reads 0)'}
+          >
+            {part.asserted ? 'CLOSED' : 'OPEN'}<em>{part.pin} = {snap.pins[part.pin]?.level ?? 0}</em>
+          </span>
         </div>
         <div className="part-wire-row">
           <PinSelect value={part.pin} onChange={(pin) => onConfigure(part.id, { pin })} title={`${part.label} signal pin`} />
@@ -269,7 +285,12 @@ function PartCard({ part, snapshot, pps, onConfigure, onInteract, onRemove, onOp
           >
             <span className="knob" />
           </button>
-          <span className="part-state">{part.asserted ? 'ON' : 'OFF'}<em>{part.activeLow ? 'to GND' : 'to 3V3'}</em></span>
+          <span
+            className="part-state"
+            title={part.activeLow ? 'LOW wiring: ON connects to GND (pin reads 0), OFF pulled up (pin reads 1)' : 'HIGH wiring: ON connects to 3V3 (pin reads 1), OFF pulled down (pin reads 0)'}
+          >
+            {part.asserted ? 'ON' : 'OFF'}<em>{part.pin} = {snap.pins[part.pin]?.level ?? 0}</em>
+          </span>
         </div>
         <div className="part-wire-row">
           <PinSelect value={part.pin} onChange={(pin) => onConfigure(part.id, { pin })} title={`${part.label} signal pin`} />
