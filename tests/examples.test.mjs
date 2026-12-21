@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildExample, loadDevice, runCycles, hasXc16 } from './helpers.mjs';
+import { buildExample, loadDevice, runCycles, hasXc16, setButtonByLabel, updatePart, removePart } from './helpers.mjs';
 import { tempToVolts } from '../src/renderer/emulator/pins.js';
 
 const opts = { skip: !hasXc16 && 'XC16 toolchain not staged (run npm run fetch:xc16)' };
@@ -27,21 +27,21 @@ test('example 02: S1 (INT1) counts, S2 (CN21) resets, LEDs show binary count', o
   assert.match(dev.uart.all, /Button counter ready/);
   assert.equal(dev.events.length, 0, 'no PPS lock warnings');
 
-  dev.setButton(0, true); runCycles(dev, 400_000);
+  setButtonByLabel(dev, 'S1', true); runCycles(dev, 400_000);
   assert.equal(dev.snapshot().pins.RB0.level, 1);
   assert.match(dev.uart.all, /INT1! count = 1/);
 
-  dev.setButton(0, false); runCycles(dev, 120_000);
-  dev.setButton(0, true); runCycles(dev, 400_000);
+  setButtonByLabel(dev, 'S1', false); runCycles(dev, 120_000);
+  setButtonByLabel(dev, 'S1', true); runCycles(dev, 400_000);
   assert.equal(dev.snapshot().pins.RB0.level, 0);
   assert.equal(dev.snapshot().pins.RB1.level, 1);
   assert.match(dev.uart.all, /INT1! count = 2/);
 
-  dev.setButton(0, false); runCycles(dev, 120_000);
-  dev.setButton(1, true); runCycles(dev, 400_000);
+  setButtonByLabel(dev, 'S1', false); runCycles(dev, 120_000);
+  setButtonByLabel(dev, 'S2', true); runCycles(dev, 400_000);
   assert.match(dev.uart.all, /CN21! counter cleared/);
   assert.equal(dev.snapshot().pins.RB1.level, 0);
-  dev.setButton(1, false);
+  setButtonByLabel(dev, 'S2', false);
   assert.equal(dev.cpu.log.length, 0);
 });
 

@@ -1,6 +1,6 @@
 // ADC1 (DS70289J section 18): 10-bit/12-bit, single channel (CH0SA), manual or auto-sample conversion.
-// The analog pins are driven by the lab bench: AN0 = potentiometer, AN1 = TC1047A temperature sensor,
-// AN12 = light sensor; other channels default to mid-scale.
+// Analog channels are driven by the active circuit: any potentiometer/temperature/light part routes its
+// value to the ANx channel of its selected pin; channels without a fitted source read 0 V.
 
 import { IRQ } from '../device.js';
 import { SYS } from './system.js';

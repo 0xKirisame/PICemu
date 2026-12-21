@@ -9,13 +9,10 @@ const CATEGORY_ICON = {
   'Serial / Memory': Radio,
 };
 
-const WIRING = [
-  ['amber', 'LEDs D0–D7', 'RB0–RB7'],
-  ['blue', 'Keys S1–S4', 'RB8–RB11'],
-  ['green', 'UART1 bridge', 'RP14 TX / RP15 RX'],
-  ['amber', 'SPI 25LC256', '/CS on RB12'],
-  ['red', 'I²C 24LC256', '0x50 · RB5/RB6 or RB8/RB9'],
-  ['green', 'Analog sources', 'AN0 pot · AN1 temp · AN12 light'],
+const STEPS = [
+  ['amber', '1 · Add parts', 'Use the ADD PART palette on the workbench.'],
+  ['blue', '2 · Wire pins', 'Each part card selects its PIC24 pin and polarity.'],
+  ['green', '3 · Run live', 'Rewiring applies immediately; code stays as written.'],
 ];
 
 export default function Sidebar({ examples, activeId, onSelect }) {
@@ -57,19 +54,19 @@ export default function Sidebar({ examples, activeId, onSelect }) {
         })}
 
         <div className="side-heading side-heading-bench">
-          <span>Bench I/O</span>
+          <span>Circuit Workbench</span>
           <Cpu size={11} />
         </div>
         <div className="wiring-card">
-          {WIRING.map(([tone, name, target]) => (
+          {STEPS.map(([tone, name, text]) => (
             <div className="wiring-row" key={name}>
               <span className={`wire-dot wire-${tone}`} />
-              <span><b>{name}</b><em>{target}</em></span>
+              <span><b>{name}</b><em>{text}</em></span>
             </div>
           ))}
         </div>
         <div className="side-tip">
-          <span><kbd>F9</kbd> or gutter click sets a breakpoint. <kbd>F5</kbd> run · <kbd>F10</kbd> step.</span>
+          <span>Selecting a program loads its example circuit. Loading a circuit template replaces the parts but keeps your code. <kbd>F9</kbd> breakpoint · <kbd>F5</kbd> run · <kbd>F10</kbd> step.</span>
         </div>
       </div>
       <div className="sidebar-foot">

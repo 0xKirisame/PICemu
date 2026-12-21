@@ -36,9 +36,9 @@ export class EEPROM24LC256 extends EepromBase {
     this.addrStage = 0;
     this.byteCount = 0;
   }
-  /** True when the 7-bit slave address selects this chip. */
+  /** True when the 7-bit slave address matches this chip's A2:A0 address straps (e.g. 0x50). */
   matches(slave7) {
-    return slave7 >= this.baseAddress && slave7 <= this.baseAddress + 7;
+    return slave7 === this.baseAddress;
   }
   /** Start a new I2C message (START or repeated START). Does not reset the memory pointer. */
   begin() {

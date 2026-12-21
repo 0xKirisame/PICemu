@@ -734,3 +734,192 @@ button.dis-line:hover { color: #9fc4da; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ==========================================================================
+   Configurable circuit workbench
+   ========================================================================== */
+.bench-head { justify-content: flex-start; gap: 9px; }
+.bench-template {
+  display: flex; align-items: center; gap: 4px; margin-left: auto; min-width: 0;
+  font-family: var(--mono); font-size: 7.5px; font-weight: 600; letter-spacing: 0.8px; color: var(--dim); white-space: nowrap;
+}
+.bench-template select {
+  height: 22px; max-width: 170px; min-width: 0; background: #0d1114; border: 1px solid #2a343b; border-radius: 2px;
+  color: #cbd6dd; font-family: var(--mono); font-size: 8.3px; padding: 0 4px; outline: none; cursor: pointer;
+}
+.bench-template select:hover { border-color: #3e4b55; }
+.bench-template select:focus { border-color: var(--amber-2); }
+.bench-template select option, .bench-template select optgroup { background: #151b1f; color: #d5dde2; }
+.bench-card .bench-badges { margin-left: 4px; }
+
+.parts-palette {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px;
+  padding: 5px 9px; border-bottom: 1px solid var(--line); background: #0d1114; min-height: 32px;
+}
+.palette-label {
+  font-family: var(--mono); font-size: 7.5px; font-weight: 600; letter-spacing: 0.9px; color: var(--dim);
+  margin-right: 3px; white-space: nowrap;
+}
+.palette-btn {
+  height: 22px; padding: 0 6px; display: inline-flex; align-items: center; gap: 3px;
+  background: #141a1e; border: 1px solid #2c373f; border-radius: 2px;
+  color: #b9c5cc; font-family: var(--mono); font-size: 8.3px; font-weight: 500; white-space: nowrap;
+  transition: background 0.1s, border-color 0.1s, color 0.1s;
+}
+.palette-btn svg { color: var(--dim); flex: 0 0 auto; }
+.palette-btn:hover { background: #202930; border-color: var(--amber-2); color: #f0d9a8; }
+.palette-btn:hover svg { color: var(--amber); }
+.palette-count { margin-left: auto; font-family: var(--mono); font-size: 7.5px; color: #58656f; letter-spacing: 0.45px; white-space: nowrap; }
+
+.circuit-body {
+  position: relative;
+  display: grid; grid-template-columns: minmax(275px, 0.86fr) minmax(310px, 1.14fr);
+  gap: 9px; padding: 8px 9px 9px;
+  background-color: #0e1316;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.circuit-body .chip-wrap { position: relative; z-index: 2; align-self: start; padding-top: 2px; }
+.wire-layer { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; overflow: visible; }
+.wire-line { fill: none; stroke-width: 1.35; stroke-linecap: round; opacity: 0.82; }
+.wire-line.wire-led { stroke: #d6a13f; }
+.wire-line.wire-key { stroke: #6ba8cf; }
+.wire-line.wire-analog { stroke: #6fb58a; }
+.wire-line.wire-spi { stroke: #a99dca; }
+.wire-line.wire-i2c { stroke: #6cbfc9; }
+.wire-line.wire-uart { stroke: #cf8548; }
+
+.wire-pad { fill: #283238; opacity: 0; }
+.wire-pad.on { opacity: 1; }
+.wire-pad.pad-led { fill: #d6a13f; }
+.wire-pad.pad-key { fill: #6ba8cf; }
+.wire-pad.pad-analog { fill: #6fb58a; }
+.wire-pad.pad-spi { fill: #a99dca; }
+.wire-pad.pad-i2c { fill: #6cbfc9; }
+.wire-pad.pad-uart { fill: #cf8548; }
+.sub-led { fill: #d6a13f; }
+.sub-key { fill: #7fa9cf; }
+
+.parts-col { position: relative; z-index: 2; min-width: 0; display: flex; flex-direction: column; gap: 6px; align-self: start; }
+.parts-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; align-content: start; }
+.part-digital { grid-column: span 2; }
+.part-analog { grid-column: span 3; }
+.part-wide { grid-column: span 6; }
+
+.part-card {
+  position: relative; min-width: 0;
+  background: #12171a; border: 1px solid #2a343b; border-radius: 2px;
+  padding: 5px 6px 6px;
+  transition: border-color 0.1s;
+}
+.part-card:hover { border-color: #3a4852; }
+.part-anchor {
+  position: absolute; left: -4px; top: 17px; width: 7px; height: 7px; z-index: 3;
+  border: 1px solid #0b0f12; background: #5e6a74;
+}
+.part-card.tone-led .part-anchor { background: var(--amber); }
+.part-card.tone-key .part-anchor { background: var(--blue); }
+.part-card.tone-analog .part-anchor { background: var(--green); }
+.part-card.tone-spi .part-anchor { background: var(--violet); }
+.part-card.tone-i2c .part-anchor { background: #6cbfc9; }
+.part-card.tone-uart .part-anchor { background: var(--orange); }
+.part-head { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; min-width: 0; }
+.part-icon { color: var(--dim); flex: 0 0 auto; }
+.part-card.tone-led .part-icon { color: var(--amber); }
+.part-card.tone-key .part-icon { color: var(--blue); }
+.part-card.tone-analog .part-icon { color: var(--green); }
+.part-card.tone-spi .part-icon { color: var(--violet); }
+.part-card.tone-i2c .part-icon { color: #6cbfc9; }
+.part-card.tone-uart .part-icon { color: var(--orange); }
+.part-label { font-family: var(--mono); font-size: 8.5px; font-weight: 600; color: #d5dde2; letter-spacing: 0.2px; white-space: nowrap; flex: 0 0 auto; }
+.part-type { font-family: var(--sans); font-size: 8.5px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.part-remove {
+  margin-left: auto; width: 16px; height: 16px; flex: 0 0 auto; display: grid; place-items: center;
+  background: transparent; border: none; color: #5d6a74; padding: 0;
+}
+.part-remove:hover { color: #e08a7f; background: rgba(208, 102, 89, 0.1); }
+
+.part-visual { display: flex; align-items: center; gap: 7px; min-height: 25px; margin-bottom: 5px; }
+.part-card .push-btn { width: 30px; height: 24px; padding: 2px; }
+.part-card .led { width: 14px; height: 14px; }
+.part-state { display: flex; flex-direction: column; gap: 1px; font-family: var(--mono); font-size: 7.6px; font-weight: 500; color: #9caab4; line-height: 1.25; white-space: nowrap; }
+.part-state em { font-style: normal; font-weight: 400; color: var(--dim); font-size: 7.2px; }
+.slide-switch {
+  position: relative; width: 36px; height: 19px; flex: 0 0 auto; padding: 0;
+  border-radius: 2px; border: 1px solid #3d4a53; background: #141a1e; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+.slide-switch .knob {
+  position: absolute; left: 2px; top: 2px; width: 14px; height: 13px; border-radius: 1px;
+  background: linear-gradient(180deg, #7b8993, #5f6c76); border: 1px solid #232b31;
+  transition: left 0.1s ease, background 0.1s;
+}
+.slide-switch.on { border-color: var(--amber-2); background: #2a2318; }
+.slide-switch.on .knob { left: 18px; background: var(--amber); border-color: #8f6b2b; }
+
+.part-wire-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.part-select {
+  height: 21px; min-width: 0; flex: 1 1 auto; width: 100%;
+  background: #0a0e11; border: 1px solid #2c363e; border-radius: 2px;
+  font-family: var(--mono); font-size: 8.2px; color: #c7d2d9; padding: 0 2px; outline: none; cursor: pointer;
+}
+.part-select:hover { border-color: #3e4b55; }
+.part-select:focus { border-color: var(--amber-2); }
+.part-select option { background: #151b1f; color: #d5dde2; }
+.part-select.addr-select { flex: 0 0 58px; width: 58px; }
+.part-field { display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 7.5px; font-weight: 600; letter-spacing: 0.5px; color: var(--dim); flex: 0 0 auto; }
+.part-field .part-select { width: 58px; flex: 0 0 58px; }
+
+.seg-toggle { display: inline-flex; flex: 0 0 auto; height: 21px; border: 1px solid #2c363e; border-radius: 2px; overflow: hidden; }
+.seg-toggle button {
+  height: 100%; padding: 0 4px; border: none; background: #101519;
+  color: #64717b; font-family: var(--mono); font-size: 7.2px; font-weight: 600; letter-spacing: 0.2px;
+}
+.seg-toggle button + button { border-left: 1px solid #2c363e; }
+.seg-toggle button:hover { color: #b7c3cb; }
+.seg-toggle button.on { background: #2a2318; color: #e0b45c; }
+
+.part-analog .analog-top { margin-bottom: 2px; }
+.part-analog .analog-name { font-family: var(--mono); font-size: 7.8px; font-weight: 500; letter-spacing: 0.1px; }
+.part-analog .analog-val { font-size: 8.6px; }
+.part-analog .analog-val em { font-size: 7.4px; margin-left: 4px; }
+.part-analog .analog-slider-wrap { margin-bottom: 3px; }
+.part-analog .analog-slider { height: 15px; }
+.part-analog .analog-pin { width: auto; flex: 0 0 auto; white-space: nowrap; font-size: 7.2px; }
+
+.part-wide-layout { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; min-width: 0; }
+.part-wide-block { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 8px; font-family: var(--mono); font-size: 7.8px; color: var(--dim); white-space: nowrap; min-width: 0; }
+.part-wide-block b { color: #c7d2d9; font-weight: 500; }
+.part-wide-block b.missing { color: #5b6871; font-weight: 400; }
+.part-wide-stats { font-family: var(--mono); font-size: 7.6px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 80px; text-align: right; }
+.part-link-btn {
+  height: 21px; padding: 0 6px; flex: 0 0 auto; background: #161d21; border: 1px solid #394650; border-radius: 2px;
+  color: #c2ced5; font-family: var(--mono); font-size: 7.8px; font-weight: 500; white-space: nowrap;
+}
+.part-link-btn:hover { border-color: var(--amber-2); color: #ecd39c; background: #1d2429; }
+
+.circuit-empty {
+  grid-column: span 6; border: 1px dashed #34414a; padding: 18px 14px; text-align: center;
+  color: var(--dim); font-size: 10px; line-height: 1.55; background: rgba(10, 15, 19, 0.6);
+}
+.circuit-empty b { display: block; margin-bottom: 3px; color: #b9c5cc; font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: 0.6px; }
+.circuit-warnings { display: flex; flex-direction: column; gap: 2px; padding: 1px 1px 0; }
+.circuit-warning { display: flex; align-items: flex-start; gap: 4px; font-family: var(--mono); font-size: 7.8px; line-height: 1.45; color: #d8ae5c; }
+.circuit-warning svg { flex: 0 0 auto; margin-top: 1px; }
+
+.serial-disconnected .empty-panel b { color: #c7d2d9; font-weight: 600; }
+.eeprom-select button.missing { opacity: 0.55; }
+.eeprom-select button.missing.active { opacity: 0.8; }
+.empty-panel .part-link-btn { margin-top: 5px; }
+.stat-btn:disabled { opacity: 0.35; }
+
+@media (max-width: 1320px) {
+  .bench-template span { display: none; }
+  .bench-template select { max-width: 132px; }
+  .palette-label { display: none; }
+  .circuit-body { grid-template-columns: minmax(258px, 0.84fr) minmax(292px, 1.16fr); }
+  .part-type { display: none; }
+}
+@media (max-width: 1180px) {
+  .bench-card .bench-badge:nth-child(2) { display: none; }
+  .palette-count { display: none; }
+}

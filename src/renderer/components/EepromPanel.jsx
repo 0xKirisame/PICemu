@@ -6,16 +6,17 @@ const ROWS = 12;
 const hex2 = (v) => v.toString(16).toUpperCase().padStart(2, '0');
 const hex4 = (v) => v.toString(16).toUpperCase().padStart(4, '0');
 
-export default function EepromPanel({ deviceRef, chip, onChipChange }) {
+export default function EepromPanel({ deviceRef, chip, onChipChange, present = { i2c: true, spi: true }, info = {} }) {
   const [view, setView] = useState(null);
+  const i2c = chip === 'i2c';
+  const available = !!present[chip];
 
   const refresh = () => {
     const dev = deviceRef.current;
-    if (!dev) return;
-    const chipId = chip;
-    const e = chipId === 'spi' ? dev.eepromSPI : dev.eepromI2C;
+    if (!dev || !available) return;
+    const e = chip === 'spi' ? dev.eepromSPI : dev.eepromI2C;
     setView({
-      chip: chipId,
+      chip,
       mem: e.mem.slice(),
       changed: new Set(e.changed),
       reads: e.reads,
@@ -23,16 +24,16 @@ export default function EepromPanel({ deviceRef, chip, onChipChange }) {
       last: e.lastAddress,
       pointer: e.pointer ?? null,
       wel: e.wel ?? null,
-      transactions: e.transactions ?? null,
     });
   };
 
   useEffect(() => {
+    if (!available) { setView(null); return undefined; }
     refresh();
     const id = setInterval(refresh, 180);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chip]);
+  }, [chip, available]);
 
   const rows = useMemo(() => {
     if (!view) return [];
@@ -56,46 +57,75 @@ export default function EepromPanel({ deviceRef, chip, onChipChange }) {
   }, [view]);
 
   const clearMem = () => {
+    if (!available) return;
     const dev = deviceRef.current, e = chip === 'spi' ? dev.eepromSPI : dev.eepromI2C;
     e.clear();
     refresh();
   };
 
-  const i2c = chip === 'i2c';
-  return (
-    <div className="eeprom-panel">
-      <div className="eeprom-top">
-        <div className="eeprom-select">
-          <button type="button" className={i2c ? 'active' : ''} onClick={() => onChipChange('i2c')}>
-            <span className="bus-tag bus-i2c">I²C</span>
-            <span className="eeprom-name">24LC256</span>
-            <em>0x50 · RB8/RB9</em>
-          </button>
-          <button type="button" className={!i2c ? 'active' : ''} onClick={() => onChipChange('spi')}>
-            <span className="bus-tag bus-spi">SPI</span>
-            <span className="eeprom-name">25LC256</span>
-            <em>/CS = RB12</em>
-          </button>
-        </div>
-        <div className="eeprom-stats">
-          {view && (
-            <>
-              <span className="stat-chip"><HardDrive size={11} />32 KB</span>
-              <span className="stat-chip">R <b>{view.reads}</b></span>
-              <span className="stat-chip">W <b>{view.writes}</b></span>
-              <span className="stat-chip">last <b>0x{hex4(view.last)}</b></span>
-              {i2c ? <span className="stat-chip">ptr <b>0x{hex4(view.pointer ?? 0)}</b></span>
-                : <span className="stat-chip">WEL <b>{view.wel ? '1' : '0'}</b></span>}
-            </>
+  const i2cAddr = `0x${(info.i2cAddr ?? 0x50).toString(16).toUpperCase()}`;
+  const top = (
+    <div className="eeprom-top">
+      <div className="eeprom-select">
+        <button type="button" className={`${i2c ? 'active' : ''} ${present.i2c ? '' : 'missing'}`} onClick={() => onChipChange('i2c')}>
+          <span className="bus-tag bus-i2c">I²C</span>
+          <span className="eeprom-name">24LC256</span>
+          <em>{present.i2c ? `${i2cAddr} · ${info.sclPin || '—'}/${info.sdaPin || '—'}` : 'not fitted'}</em>
+        </button>
+        <button type="button" className={`${!i2c ? 'active' : ''} ${present.spi ? '' : 'missing'}`} onClick={() => onChipChange('spi')}>
+          <span className="bus-tag bus-spi">SPI</span>
+          <span className="eeprom-name">25LC256</span>
+          <em>{present.spi ? `/CS = ${info.spiCsPin || '—'}` : 'not fitted'}</em>
+        </button>
+      </div>
+      <div className="eeprom-stats">
+        {available && view && (
+          <>
+            <span className="stat-chip"><HardDrive size={11} />32 KB</span>
+            <span className="stat-chip">R <b>{view.reads}</b></span>
+            <span className="stat-chip">W <b>{view.writes}</b></span>
+            <span className="stat-chip">last <b>0x{hex4(view.last)}</b></span>
+            {i2c ? <span className="stat-chip">ptr <b>0x{hex4(view.pointer ?? 0)}</b></span>
+              : <span className="stat-chip">WEL <b>{view.wel ? '1' : '0'}</b></span>}
+          </>
+        )}
+        <button type="button" className="stat-btn" onClick={refresh} disabled={!available} title="Refresh view"><RefreshCw size={11} />Refresh</button>
+        <button type="button" className="stat-btn danger" onClick={clearMem} disabled={!available} title="Erase this EEPROM to 0xFF"><Trash2 size={11} />Erase</button>
+      </div>
+    </div>
+  );
+
+  if (!available) {
+    const other = !i2c && present.i2c ? 'i2c' : i2c && present.spi ? 'spi' : null;
+    const otherName = other === 'i2c' ? '24LC256 · I²C' : other === 'spi' ? '25LC256 · SPI' : '';
+    return (
+      <div className="eeprom-panel">
+        {top}
+        <div className="empty-panel">
+          <HardDrive size={22} />
+          <div className="empty-title">{i2c ? 'NO I²C EEPROM FITTED' : 'NO SPI EEPROM FITTED'}</div>
+          <div>
+            {i2c
+              ? 'Add an I²C EEPROM 24LC256 from the ADD PART palette in the workbench and choose its slave address.'
+              : 'Add an SPI EEPROM 25LC256 from the ADD PART palette in the workbench and wire its /CS pin.'}
+          </div>
+          {other && (
+            <button type="button" className="part-link-btn" onClick={() => onChipChange(other)}>
+              Show {otherName}
+            </button>
           )}
-          <button type="button" className="stat-btn" onClick={refresh} title="Refresh view"><RefreshCw size={11} />Refresh</button>
-          <button type="button" className="stat-btn danger" onClick={clearMem} title="Erase this EEPROM to 0xFF"><Trash2 size={11} />Erase</button>
         </div>
       </div>
+    );
+  }
+
+  return (
+    <div className="eeprom-panel">
+      {top}
       <div className="eeprom-hint">
         {i2c
-          ? 'NON-VOLATILE · survives Reset. Boot logger: counter @ 0x0000, "PIC!" @ 0x0010, log byte @ 0x0020+.'
-          : 'NON-VOLATILE · survives Reset. Temperature logger writes 8 sample bytes @ 0x0100, then verifies.'}
+          ? `NON-VOLATILE · survives Reset. 24LC256 at ${i2cAddr} on ${info.sclPin || '—'}/${info.sdaPin || '—'}.`
+          : `NON-VOLATILE · survives Reset. 25LC256, /CS = ${info.spiCsPin || '—'}.`}
       </div>
       <div className="eeprom-scroll">
         <table className="hex-table">

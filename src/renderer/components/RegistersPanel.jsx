@@ -18,6 +18,7 @@ export default function RegistersPanel({ snapshot }) {
   const t1on = (s.timers.t1.con & 0x8000) !== 0;
   const t2on = (s.timers.t2.con & 0x8000) !== 0;
   const t3on = (s.timers.t3.con & 0x8000) !== 0;
+  const activeAnalog = s.analog.map((v, i) => ({ i, v })).filter((x) => x.v > 0.0005);
   const activeOutputs = Object.entries(s.pins).filter(([k, v]) => k.startsWith('RB') && v.pps).map(([k, v]) => `RP${k.slice(2)}→${PPS_OUT[v.pps] || v.pps}`);
   const inputs = [];
   if (s.pps.u1rx < 16) inputs.push(`U1RX←RP${s.pps.u1rx}`);
@@ -142,7 +143,7 @@ export default function RegistersPanel({ snapshot }) {
           <Row label="AD1CON1">{h4(s.adc.con1)} <em>DONE {s.adc.done ? 1 : 0} · SAMP {s.adc.samp ? 1 : 0} · ASAM {s.adc.asam ? 1 : 0} · SSRC {s.adc.ssrc}</em></Row>
           <Row label="AD1PCFGL">{h4(s.adc.pcfg)} <em>0 = analog, 1 = digital</em></Row>
           <Row label="Conversions">{s.adc.conversions} <em>{s.adc.converting ? 'converting' : 'idle'}</em></Row>
-          <Row label="V(AN0/AN1/AN12)">{s.analog[0].toFixed(2)} / {s.analog[1].toFixed(2)} / {s.analog[12].toFixed(2)} V</Row>
+          <Row label="Analog inputs">{activeAnalog.length ? activeAnalog.map(({ i, v }) => `AN${i} ${v.toFixed(2)}V`).join(' · ') : 'none fitted'}</Row>
 
           <h4 className="mt">Peripheral Pin Select</h4>
           <div className="pps-chips">

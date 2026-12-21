@@ -118,7 +118,7 @@ export function attachI2c(board) {
       s = (s & ~R_W) | (rw ? R_W : 0);
       setStat(s);
       board.eepromI2C.begin();
-      if (board.eepromI2C.matches(addr7)) {
+      if (board.i2cEepromPresent && board.eepromI2C.matches(addr7)) {
         st.addressed = true;
         st.phase = rw ? 'read' : 'write';
         return 0;
@@ -127,6 +127,7 @@ export function attachI2c(board) {
       return 1;
     }
     if (st.phase === 'write' && st.addressed) {
+      if (!board.i2cEepromPresent) return 1;
       board.eepromI2C.writeByte(byte);
       return 0;
     }
@@ -141,7 +142,7 @@ export function attachI2c(board) {
     after(8 * bitCycles(), () => {
       if (!enabled()) return;
       let value = 0xff;
-      if (st.addressed && st.phase === 'read') value = board.eepromI2C.readByte();
+      if (board.i2cEepromPresent && st.addressed && st.phase === 'read') value = board.eepromI2C.readByte();
       m[I2C_REG.RCV >> 1] = value;
       let n = stat();
       const overflow = !!(n & RBF);
@@ -235,11 +236,19 @@ export function attachI2c(board) {
       con: con(), stat: stat(), brg: m[I2C_REG.BRG >> 1],
       baud: board.fcy / Math.max(1, 2 * ((m[I2C_REG.BRG >> 1] & 0x1ff) + 1)),
       sclPin: sclPin(), sdaPin: sdaPin(), alt: !(board.osc.fporCfg & 0x10),
+      eepromPresent: !!board.i2cEepromPresent, eepromAddress: board.eepromI2C.baseAddress,
     };
+  }
+
+  function afterCircuitChange() {
+    // EEPROM removed/added or address changed: forget any previous addressing state.
+    st.addressed = false;
+    if (st.phase === 'read' || st.phase === 'write') st.phase = 'idle';
   }
 
   board.i2c = {
     snapshot,
+    afterCircuitChange,
     ownsPin(port, bit) { return enabled() && port === 'B' && (bit === sclBit() || bit === sdaBit()); },
     pinLevel(port, bit) { return board.signals[bit === sclBit() ? 'SCL1' : 'SDA1'] ? 1 : 0; },
     ownedPinKeys() { return enabled() ? [sclPin(), sdaPin()] : []; },

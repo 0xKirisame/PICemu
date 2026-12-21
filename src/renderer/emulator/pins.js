@@ -44,7 +44,7 @@ export const LAB_BUTTONS = [8, 9, 10, 11].map((i) => `RB${i}`);             // S
 export const LAB_ANALOGS = [
   { channel: 0, pin: 'RA0', label: 'Potentiometer', short: 'AN0 / RA0', unit: 'V', min: 0, max: 3.3, step: 0.01, initial: 1.65 },
   { channel: 1, pin: 'RA1', label: 'Temperature (TC1047A)', short: 'AN1 / RA1', unit: '°C', min: -20, max: 80, step: 1, initial: 25 },
-  { channel: 12, pin: 'RB12', label: 'Light sensor', short: 'AN12 / RB12', unit: 'lx', min: 0, max: 1000, step: 5, initial: 400 },
+  { channel: 10, pin: 'RB14', label: 'Light sensor', short: 'AN10 / RB14', unit: 'lx', min: 0, max: 1000, step: 5, initial: 400 },
 ];
 
 /** TC1047A transfer function: 10 mV/°C + 500 mV (0 °C = 500 mV, 25 °C = 750 mV). */

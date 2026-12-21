@@ -70,7 +70,7 @@ export function createCompiler({ xc16Dir, workDir }) {
     return fs.existsSync(gcc()) && fs.existsSync(gld());
   }
 
-  async function compile({ code, optLevel = 1 }) {
+  async function compileNow({ code, optLevel = 1 }) {
     const started = Date.now();
     const elapsed = () => Date.now() - started;
     if (!available()) {
@@ -121,6 +121,15 @@ export function createCompiler({ xc16Dir, workDir }) {
         labels: listing.labels,
       },
     };
+  }
+
+  // Serialise builds: they share main.c/main.elf in workDir, and a renderer reload while a build is
+  // in flight must not let two compiles overwrite each other's output.
+  let chain = Promise.resolve();
+  function compile(args) {
+    const job = chain.then(() => compileNow(args));
+    chain = job.then(() => undefined, () => undefined);
+    return job;
   }
 
   return { compile, available, xc16Dir, workDir };

@@ -1,6 +1,7 @@
-// SPI1 master (DS70289J section 15) with the lab bench's 25LC256 SPI EEPROM.
-// The EEPROM's /CS is wired to RB12 on the virtual board. SDO1/SCK1OUT reach pins through PPS RPOR;
-// SDI1 is read from the RPn selected by RPINR20<4:0>. Transfers are clocked at the SPI prescaler rate.
+// SPI1 master (DS70289J section 15) with an optional 25LC256 SPI EEPROM from the circuit.
+// The EEPROM's /CS is wired to the pin selected in the circuit (circuit part type spi_eeprom).
+// SDO1/SCK1OUT reach pins through PPS RPOR; SDI1 is read from the RPn selected by RPINR20<4:0>.
+// Transfers are clocked at the SPI prescaler rate.
 
 import { IRQ } from '../device.js';
 import { SYS } from './system.js';
@@ -9,7 +10,6 @@ export const SPI_REG = { STAT: 0x240, CON1: 0x242, CON2: 0x244, BUF: 0x248 };
 const SPIEN = 0x8000, SPIROV = 0x0040, SPITBF = 0x0002, SPIRBF = 0x0001;
 const MSTEN = 0x0020, CKP = 0x0040, MODE16 = 0x0400, DISSDO = 0x0800;
 const PPRIMARY = [64, 16, 4, 1];
-export const SPI_CS_PIN = 'RB12';
 
 export function attachSpi(board) {
   const cpu = board.cpu, m = cpu.mem;
@@ -21,7 +21,9 @@ export function attachSpi(board) {
 
   const enabled = () => !!(stat() & SPIEN) && !(m[SYS.PMD1 >> 1] & 0x0008);
   const master = () => enabled() && !!(con1() & MSTEN);
-  const csLow = () => board.pinLevel(SPI_CS_PIN) === 0;
+  const csPin = () => board.spiCsPin || null;
+  const present = () => !!board.spiEepromPresent && !!csPin();
+  const csLow = () => present() && board.pinLevel(csPin()) === 0;
 
   function cyclesPerBit() {
     const c = con1();
@@ -61,7 +63,7 @@ export function attachSpi(board) {
       else rxWord = board.eepromSPI.transfer(txWord & 0xff) & 0xff;
       st.bytes += bits / 8;
     } else {
-      rxWord = bits === 16 ? 0xffff : 0xff;
+      rxWord = bits === 16 ? 0xffff : 0xff; // no EEPROM selected: MISO floats high
     }
     st.busy = true; st.txWord = txWord; st.rxWord = rxWord;
     m[SPI_REG.STAT >> 1] = (stat() & ~SPIRBF) | SPITBF;
@@ -136,12 +138,30 @@ export function attachSpi(board) {
   };
 
   function onCS(low) { board.eepromSPI.setCS(low); }
+
+  // Called from onPinEdge for every pin that changes level.
+  function onPinChange(key, level) {
+    if (key === csPin()) onCS(present() && level === 0);
+  }
+
+  // The circuit changed the EEPROM presence or its /CS pin: release the old select, then follow the new pin.
+  function afterCircuitChange() {
+    onCS(false);
+    if (present() && board.pinLevel(csPin()) === 0) onCS(true);
+  }
+
   function afterResetPins() { onCS(csLow()); }
+
+  /** True when the EEPROM drives MISO on this pin (fitted, selected and mapped as SDI1 input). */
+  function misoActive(pinKey) {
+    if (!present() || !csLow()) return false;
+    const rp = board.rpInput(0x6a8, 0);
+    return rp < 16 && pinKey === `RB${rp}`;
+  }
 
   /** MISO level seen by the CPU on its SDI1 pin. */
   function misoLevel(pinKey) {
-    if (!enabled()) return 0;
-    return csLow() ? (st.miso ? 1 : 0) : 0;
+    return present() && csLow() ? (st.miso ? 1 : 0) : 0;
   }
 
   function reset() {
@@ -155,11 +175,11 @@ export function attachSpi(board) {
     return {
       enabled: enabled(), master: master(), mode16: !!(con1() & MODE16), busy: st.busy,
       transfers: st.transfers, bytes: st.bytes, lastTx: st.lastTx, lastRx: st.lastRx,
-      csLow: csLow(), cyclesPerBit: cyclesPerBit(), stat: stat(), con1: con1(), rbuf: st.rxWord,
-      sdo: board.signals.SDO1, sck: board.signals.SCK1OUT, csPin: SPI_CS_PIN,
+      present: present(), csLow: csLow(), cyclesPerBit: cyclesPerBit(), stat: stat(), con1: con1(), rbuf: st.rxWord,
+      sdo: board.signals.SDO1, sck: board.signals.SCK1OUT, csPin: csPin(),
     };
   }
 
-  board.spi = { snapshot, onCS, afterResetPins, misoLevel };
+  board.spi = { snapshot, onCS, onPinChange, afterCircuitChange, afterResetPins, misoLevel, misoActive };
   board.resetHandlers.push(reset);
 }

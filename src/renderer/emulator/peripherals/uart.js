@@ -50,7 +50,7 @@ export function attachUart(board) {
     if (tx.all.length > 131072) tx.all = tx.all.slice(-65536);
     tx.pending += ch;
     tx.count++;
-    if ((mode() & LPBACK) && (mode() & UARTEN)) enqueueRx(byte);
+    if ((mode() & LPBACK) && (mode() & UARTEN)) enqueueRx(byte, true);
   }
 
   function startShift() {
@@ -129,24 +129,26 @@ export function attachUart(board) {
     return true;
   }
 
-  function pumpRx(delay) {
+  function pumpRx(delay, force = false) {
     if (tx.rxEvent || !tx.rxQueue.length) return;
-    if (!(mode() & UARTEN)) { tx.rxQueue.length = 0; return; }
+    if (!(mode() & UARTEN) || (!force && board.uartBridgePresent === false)) { tx.rxQueue.length = 0; return; }
     const run = () => {
       tx.rxEvent = null;
-      if (!(mode() & UARTEN)) { tx.rxQueue.length = 0; return; }
+      if (!(mode() & UARTEN) || (!force && board.uartBridgePresent === false)) { tx.rxQueue.length = 0; return; }
       const b = tx.rxQueue.shift();
       deliverByte(b);
-      if (tx.rxQueue.length) pumpRx(10 * bitCycles());
+      if (tx.rxQueue.length) pumpRx(10 * bitCycles(), force);
     };
     if (delay > 0) tx.rxEvent = cpu.addClockEvent(run, delay);
     else run();
   }
 
-  function enqueueRx(byte) {
+  // External bytes from the UART bridge (or internal loopback when force = true).
+  function enqueueRx(byte, force = false) {
+    if (!force && board.uartBridgePresent === false) return false;
     if (!(mode() & UARTEN) || (m[SYS.PMD1 >> 1] & 0x0020)) return false;
     tx.rxQueue.push(byte & 0xff);
-    pumpRx(0);
+    pumpRx(0, force);
     return true;
   }
 
@@ -229,10 +231,10 @@ export function attachUart(board) {
   board.uart = {
     snapshot, takeTx, clearTx, receiveByte: enqueueRx,
     receiveString(str) {
-      if (!(mode() & UARTEN)) return 0;
+      if (board.uartBridgePresent === false || !(mode() & UARTEN)) return 0;
       let n = 0;
       for (const c of String(str)) { tx.rxQueue.push(c.charCodeAt(0) & 0xff); n++; }
-      pumpRx(0);
+      pumpRx(0, false);
       return n;
     },
     get all() { return tx.all; },

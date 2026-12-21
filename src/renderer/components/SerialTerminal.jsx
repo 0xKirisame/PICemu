@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Send, Trash2 } from 'lucide-react';
+import { Send, Trash2, Terminal } from 'lucide-react';
 
-export default function SerialTerminal({ text, onSend, onClear, quickCommands = [] }) {
+export default function SerialTerminal({ text, onSend, onClear, quickCommands = [], connected = true }) {
   const [input, setInput] = useState('');
   const [ending, setEnding] = useState('\r');
   const scrollRef = useRef(null);
@@ -19,6 +19,18 @@ export default function SerialTerminal({ text, onSend, onClear, quickCommands = 
     setInput('');
     inputRef.current?.focus();
   };
+
+  if (!connected) {
+    return (
+      <div className="serial-panel serial-disconnected">
+        <div className="empty-panel">
+          <Terminal size={20} />
+          <div className="empty-title">UART BRIDGE NOT FITTED</div>
+          <div>Add a UART bridge from the ADD PART palette in the workbench to attach this monitor to UART1.</div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="serial-panel">

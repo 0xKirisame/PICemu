@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EXAMPLES } from './examples/index.js';
 import { PIC24HJ32GP202 } from './emulator/pic24hj32gp202.js';
-import { tempToVolts, lightToVolts } from './emulator/pins.js';
+import { getPreset, normalizeCircuit, createPart } from './emulator/circuit.js';
 import Toolbar from './components/Toolbar.jsx';
 import Sidebar from './components/Sidebar.jsx';
 import CodeEditor from './components/CodeEditor.jsx';
@@ -9,26 +9,40 @@ import ConsolePanel from './components/ConsolePanel.jsx';
 import Bench from './components/Bench.jsx';
 import Instruments from './components/Instruments.jsx';
 
-const STORAGE_KEY = 'pic24lab.project.v2';
+const STORAGE_KEY = 'pic24lab.project.v3';
+const LEGACY_STORAGE_KEY = 'pic24lab.project.v2';
 
 function loadInitialProject() {
   const first = EXAMPLES[0];
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const p = JSON.parse(raw);
-      if (p && typeof p.code === 'string' && p.code.trim().length > 8) {
-        return {
-          projectName: typeof p.projectName === 'string' && p.projectName ? p.projectName : 'main',
-          code: p.code,
-          exampleId: p.exampleId ?? null,
-          optLevel: ['0', '1', '2', 's'].includes(String(p.optLevel)) ? String(p.optLevel) : '1',
-          restored: true,
-        };
-      }
-    }
-  } catch { /* ignore corrupt storage */ }
-  return { projectName: first.title, code: first.code, exampleId: first.id, optLevel: '1', restored: false };
+  let p = null;
+  for (const key of [STORAGE_KEY, LEGACY_STORAGE_KEY]) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) { p = JSON.parse(raw); if (p) break; }
+    } catch { /* ignore corrupt storage */ }
+  }
+  if (p && typeof p.code === 'string' && p.code.trim().length > 8) {
+    const ex = EXAMPLES.find((e) => e.id === p.exampleId);
+    const circuit = normalizeCircuit(p.circuit) || getPreset(ex?.circuitPreset || 'blinky');
+    return {
+      projectName: typeof p.projectName === 'string' && p.projectName ? p.projectName : 'main',
+      code: p.code, exampleId: p.exampleId ?? null,
+      optLevel: ['0', '1', '2', 's'].includes(String(p.optLevel)) ? String(p.optLevel) : '1',
+      circuit,
+    };
+  }
+  return {
+    projectName: first.title, code: first.code, exampleId: first.id, optLevel: '1',
+    circuit: getPreset(first.circuitPreset || 'blinky'),
+  };
+}
+
+function preferredEepromChip(circuit) {
+  const hasI2c = circuit.parts.some((p) => p.type === 'i2c_eeprom');
+  const hasSpi = circuit.parts.some((p) => p.type === 'spi_eeprom');
+  if (hasI2c) return 'i2c';
+  if (hasSpi) return 'spi';
+  return 'i2c';
 }
 
 function buildSuccessOutput(info, duration, optLevel) {
@@ -56,6 +70,7 @@ export default function App() {
   const [project, setProject] = useState({
     projectName: initial.projectName, code: initial.code, exampleId: initial.exampleId, optLevel: initial.optLevel,
   });
+  const [circuit, setCircuit] = useState(initial.circuit);
   const [breakpoints, setBreakpoints] = useState(() => new Set());
   const [cursor, setCursor] = useState({ line: 1, col: 1 });
   const [jump, setJump] = useState(null);
@@ -80,13 +95,17 @@ export default function App() {
     return ex?.scopeSignals || ['OC1', 'OC2', 'U1TX'];
   });
   const [scopeWindow, setScopeWindow] = useState(20);
-  const [eepromChip, setEepromChip] = useState(initial.exampleId === 'spi-logger' ? 'spi' : 'i2c');
+  const [eepromChip, setEepromChip] = useState(() => (
+    initial.exampleId === 'spi-logger' ? 'spi' : preferredEepromChip(initial.circuit)
+  ));
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [resetNonce, setResetNonce] = useState(0);
-  const [analogUi, setAnalogUi] = useState({ pot: 1.65, temp: 25, light: 400 });
 
   const deviceRef = useRef(null);
-  if (!deviceRef.current) deviceRef.current = new PIC24HJ32GP202();
+  if (!deviceRef.current) {
+    const dev = new PIC24HJ32GP202();
+    dev.setCircuit(initial.circuit);
+    deviceRef.current = dev;
+  }
   const [snapshot, setSnapshot] = useState(() => deviceRef.current.snapshot());
 
   const projectRef = useRef(project);
@@ -95,6 +114,8 @@ export default function App() {
   codeRef.current = project.code;
   const optRef = useRef(project.optLevel);
   optRef.current = project.optLevel;
+  const circuitRef = useRef(circuit);
+  circuitRef.current = circuit;
   const breakpointsRef = useRef(breakpoints);
   breakpointsRef.current = breakpoints;
   const bpAddrsRef = useRef(new Set());
@@ -105,9 +126,20 @@ export default function App() {
   const speedRef = useRef(speed);
   speedRef.current = speed;
   const compileLockRef = useRef(false);
-  const compiledCodeRef = useRef(null);
 
   const setRun = useCallback((s) => { runStateRef.current = s; setRunState(s); }, []);
+
+  // Replace the circuit, apply it to the emulator immediately, and refresh the snapshot.
+  const setCircuitNow = useCallback((nextOrUpdater, { markCustom = false } = {}) => {
+    const prev = circuitRef.current;
+    const raw = typeof nextOrUpdater === 'function' ? nextOrUpdater(prev) : nextOrUpdater;
+    const next = markCustom ? { ...raw, presetId: 'custom' } : raw;
+    circuitRef.current = next;
+    const dev = deviceRef.current;
+    dev.setCircuit(next);
+    setCircuit(next);
+    setSnapshot(dev.snapshot());
+  }, []);
 
   const recomputeBpAddrs = useCallback((lines, info) => {
     const set = new Set();
@@ -130,8 +162,13 @@ export default function App() {
 
   const updateUi = useCallback(() => {
     const dev = deviceRef.current;
-    const tx = dev.uart.takeTx();
-    if (tx) setTerminalText((prev) => (prev + tx).slice(-80000));
+    const hasUart = circuitRef.current.parts.some((p) => p.type === 'uart');
+    if (hasUart) {
+      const tx = dev.uart.takeTx();
+      if (tx) setTerminalText((prev) => (prev + tx).slice(-80000));
+    } else {
+      dev.uart.clearTx();
+    }
     const log = [
       ...dev.events.map((e) => ({ level: e.level, text: e.text, cycle: e.cycle })),
       ...dev.cpu.log.map((e) => ({ level: e.kind, text: e.text, cycle: e.cycle })),
@@ -196,15 +233,14 @@ export default function App() {
     };
     buildRef.current = info;
     buildOkRef.current = true;
-    compiledCodeRef.current = code.trim();
     setBuild(info);
     setProblems(info.problems);
     staleRef.current = false;
     setStale(false);
     recomputeBpAddrs(breakpointsRef.current, info);
-    setTerminalText('');
+    if (clearTerminal) setTerminalText('');
     setDeviceLog([]);
-    setOutput(buildSuccessOutput({ ...info, loadedWords: elf.loadedWords || 0 }, duration, optLevel));
+    setOutput(buildSuccessOutput(info, duration, optLevel));
     setOutputRev((r) => r + 1);
     setConsoleTab('output');
     setSnapshot(dev.snapshot());
@@ -221,17 +257,30 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Persist project locally.
+  // Persist project + circuit locally (momentary button presses are not stored as held).
   useEffect(() => {
     const id = setTimeout(() => {
       try {
+        const savedCircuit = {
+          ...circuit,
+          parts: circuit.parts.map((p) => (p.type === 'button' ? { ...p, asserted: false } : p)),
+        };
         localStorage.setItem(STORAGE_KEY, JSON.stringify({
-          projectName: project.projectName, code: project.code, exampleId: project.exampleId, optLevel: project.optLevel,
+          projectName: project.projectName, code: project.code, exampleId: project.exampleId,
+          optLevel: project.optLevel, circuit: savedCircuit,
         }));
       } catch { /* storage may be full or disabled */ }
     }, 400);
     return () => clearTimeout(id);
-  }, [project]);
+  }, [project, circuit]);
+
+  // Keep the EEPROM instrument pointed at a fitted chip.
+  useEffect(() => {
+    const hasI2c = circuit.parts.some((p) => p.type === 'i2c_eeprom');
+    const hasSpi = circuit.parts.some((p) => p.type === 'spi_eeprom');
+    if (eepromChip === 'i2c' && !hasI2c && hasSpi) setEepromChip('spi');
+    else if (eepromChip === 'spi' && !hasSpi && hasI2c) setEepromChip('i2c');
+  }, [circuit, eepromChip]);
 
   // Real-time execution loop. Uses a timer rather than requestAnimationFrame so the target keeps
   // running in real time even when the window is occluded. backgroundThrottling is disabled in main.
@@ -286,6 +335,8 @@ export default function App() {
   const handleSelectExample = useCallback(async (ex) => {
     if (compileLockRef.current) return;
     setRun('paused');
+    const preset = getPreset(ex.circuitPreset || ex.id);
+    setCircuitNow(preset);
     const newProject = { ...projectRef.current, projectName: ex.title, code: ex.code, exampleId: ex.id };
     codeRef.current = ex.code;
     projectRef.current = newProject;
@@ -295,12 +346,12 @@ export default function App() {
     setBreakpoints(emptyBp);
     setScopeSignals(ex.scopeSignals || ['OC1', 'OC2']);
     setScopeWindow(20);
-    setEepromChip(ex.id === 'spi-logger' ? 'spi' : 'i2c');
+    setEepromChip(ex.id === 'spi-logger' ? 'spi' : preferredEepromChip(preset));
     setActiveInstrument(ex.instrument || 'serial');
     setJump({ line: 1, col: 1, nonce: performance.now() });
     setCursor({ line: 1, col: 1 });
     await compileAndLoad({ code: ex.code, autoRun: true, clearTerminal: true });
-  }, [compileAndLoad, setRun]);
+  }, [compileAndLoad, setCircuitNow, setRun]);
 
   const handleCodeChange = useCallback((newCode) => {
     if (newCode === codeRef.current) return;
@@ -318,6 +369,49 @@ export default function App() {
       return next;
     });
   }, [recomputeBpAddrs]);
+
+  // ---- circuit editing actions (live; no recompilation needed) ----
+  const handleAddPart = useCallback((type) => {
+    const prev = circuitRef.current;
+    const singleton = type === 'spi_eeprom' || type === 'i2c_eeprom' || type === 'uart';
+    if (singleton && prev.parts.some((p) => p.type === type)) return; // one of each bridge/memory is supported
+    const part = createPart(type, prev);
+    if (!part) return;
+    setCircuitNow({ presetId: 'custom', parts: [...prev.parts, part] });
+  }, [setCircuitNow]);
+
+  const handleRemovePart = useCallback((id) => {
+    const prev = circuitRef.current;
+    setCircuitNow({ presetId: 'custom', parts: prev.parts.filter((p) => p.id !== id) });
+  }, [setCircuitNow]);
+
+  // Wiring / polarity / address changes modify the circuit definition (preset becomes "Custom").
+  const handleConfigurePart = useCallback((id, patch) => {
+    setCircuitNow((prev) => ({
+      presetId: 'custom',
+      parts: prev.parts.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+    }));
+  }, [setCircuitNow]);
+
+  // Button presses, switch toggles and analog slider moves are live interactions (preset stays intact).
+  const handleInteractPart = useCallback((id, patch) => {
+    setCircuitNow((prev) => ({
+      presetId: prev.presetId,
+      parts: prev.parts.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+    }));
+  }, [setCircuitNow]);
+
+  const handleLoadPreset = useCallback((presetId) => {
+    if (presetId === 'custom') return;
+    const preset = getPreset(presetId);
+    setCircuitNow(preset);
+    setEepromChip(preferredEepromChip(preset));
+  }, [setCircuitNow]);
+
+  const handleOpenInstrument = useCallback((tab, chip) => {
+    setActiveInstrument(tab);
+    if (chip) setEepromChip(chip);
+  }, []);
 
   const handleBuild = useCallback(async () => {
     if (compileLockRef.current) return;
@@ -360,6 +454,12 @@ export default function App() {
     if (compileLockRef.current) return;
     const dev = deviceRef.current;
     const wasRunning = runStateRef.current === 'running';
+    // Release momentary pushbuttons; slide switches keep their physical position.
+    const cur = circuitRef.current;
+    if (cur.parts.some((p) => p.type === 'button' && p.asserted)) {
+      const next = { ...cur, parts: cur.parts.map((p) => (p.type === 'button' && p.asserted ? { ...p, asserted: false } : p)) };
+      setCircuitNow(next);
+    }
     dev.cpu.cycles = 0;
     dev.cpu.said.clear();
     dev.events = [];
@@ -371,29 +471,14 @@ export default function App() {
     setTerminalText('');
     setDeviceLog([]);
     setBreakHit(null);
-    setResetNonce((n) => n + 1);
     updateSnapshot();
     updateUi();
     if (!wasRunning) setRun('paused');
-  }, [setRun, updateSnapshot, updateUi]);
-
-  const handleAnalogChange = useCallback((key, value) => {
-    setAnalogUi((prev) => ({ ...prev, [key]: value }));
-    const dev = deviceRef.current;
-    if (key === 'pot') dev.setAnalog(0, value);
-    else if (key === 'temp') dev.setAnalog(1, tempToVolts(value));
-    else dev.setAnalog(12, lightToVolts(value));
-    setSnapshot(dev.snapshot());
-  }, []);
-
-  const handleButton = useCallback((index, down) => {
-    const dev = deviceRef.current;
-    dev.setButton(index, down);
-    if (runStateRef.current !== 'running') setSnapshot(dev.snapshot());
-  }, []);
+  }, [setCircuitNow, setRun, updateSnapshot, updateUi]);
 
   const handleSend = useCallback((text) => {
     const dev = deviceRef.current;
+    if (!circuitRef.current.parts.some((p) => p.type === 'uart')) return;
     dev.uart.receiveString(text);
     if (runStateRef.current !== 'running') setSnapshot(dev.snapshot());
   }, []);
@@ -417,7 +502,6 @@ export default function App() {
     breakpointsRef.current = emptyBp;
     setBreakpoints(emptyBp);
     setJump({ line: 1, col: 1, nonce: performance.now() });
-    setActiveInstrument('serial');
     await compileAndLoad({ code: res.code, autoRun: true, clearTerminal: true });
   }, [compileAndLoad, setRun]);
 
@@ -522,7 +606,7 @@ export default function App() {
                 <b>{example.title}</b>
                 <span>{example.summary}</span>
               </div>
-              <div className="example-wiring" title="Bench wiring used by this example">{example.wiring}</div>
+              <div className="example-wiring" title="Wiring assumed by this example (loaded into the workbench when you pick it)">{example.wiring}</div>
             </div>
           )}
 
@@ -556,16 +640,20 @@ export default function App() {
         <section className="lab-pane">
           <Bench
             snapshot={snapshot}
-            analogUi={analogUi}
-            onAnalogChange={handleAnalogChange}
-            onButton={handleButton}
-            resetNonce={resetNonce}
+            circuit={circuit}
+            onAddPart={handleAddPart}
+            onRemovePart={handleRemovePart}
+            onConfigurePart={handleConfigurePart}
+            onInteractPart={handleInteractPart}
+            onLoadPreset={handleLoadPreset}
+            onOpenInstrument={handleOpenInstrument}
           />
           <Instruments
             active={activeInstrument}
             onActive={setActiveInstrument}
             deviceRef={deviceRef}
             snapshot={snapshot}
+            circuit={circuit}
             terminalText={terminalText}
             onSend={handleSend}
             onClearTerminal={handleClearTerminal}

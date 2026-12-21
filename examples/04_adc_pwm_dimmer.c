@@ -41,7 +41,7 @@ static void uart_putdec(unsigned int v)
 
 int main(void)
 {
-    unsigned int value, last = 0xFFFF, i;
+    unsigned int value, last = 0xFFFF;
     volatile unsigned int settle;
 
     __builtin_write_OSCCONL(OSCCON & 0xBF);

@@ -6,7 +6,8 @@ import {
   SFR, IRQ, C, Z, N, OV, DC, RA, IPL3, PSV, NSTDIS, DISI_BIT, ALTIVT, RAM_START, RAM_END, SFR_END,
   IFS_BASE, IEC_BASE,
 } from './device.js';
-import { IO_PINS, PINS, PIN_BY_KEY, ANALOG_PINS, LAB_ANALOGS, tempToVolts, lightToVolts } from './pins.js';
+import { IO_PINS, PINS, tempToVolts, lightToVolts } from './pins.js';
+import { analogChannelForPin } from './circuit.js';
 import { attachSystem, SYS } from './peripherals/system.js';
 import { attachTimers } from './peripherals/timers.js';
 import { attachOc } from './peripherals/oc.js';
@@ -58,10 +59,14 @@ export class PIC24HJ32GP202 {
     this.eventsRev = 0;
     this.initializing = true;
     this.logOnceKeys = new Set();
-    this.buttons = [false, false, false, false];
-    this.analog = new Float64Array(13).fill(1.65);
-    this.analog[1] = tempToVolts(25);
-    this.analog[12] = lightToVolts(400);
+    // Configurable circuit (see circuit.js): inputs, analog sources, fitted EEPROMs and UART bridge.
+    this.circuit = null;
+    this.inputsByPin = new Map();
+    this.analog = new Float64Array(13);
+    this.uartBridgePresent = false;
+    this.spiEepromPresent = false;
+    this.spiCsPin = null;
+    this.i2cEepromPresent = false;
     this.signals = Object.fromEntries(SIGNAL_NAMES.map((n) => [n, n === 'U1TX' || n === 'U1RTS' || n === 'SS1OUT' || n === 'SCL1' || n === 'SDA1' ? 1 : 0]));
     this.pinLevels = {};
     this.signalLevels = { ...this.signals };
@@ -108,7 +113,6 @@ export class PIC24HJ32GP202 {
 
   handleReset(cause) {
     this.initializing = true;
-    this.buttons.fill(false);
     this.breakHit = null;
     this.waveEvents = [];
     if (cause !== 'power-on') this.log('info', `Device reset (${cause})`);
@@ -241,20 +245,23 @@ export class PIC24HJ32GP202 {
     return this.analog[pin.analog] ?? 0;
   }
 
-  /** External drivers on a pin: push-buttons, the UART bridge RX line, SPI MISO and internal pull-ups. */
+  /** External drivers on a pin: wired buttons/switches, SPI MISO, the UART bridge RX line and pull-ups. */
   externalInput(pin) {
     const key = `R${pin.port}${pin.bit}`;
     let driven = false, level = 0;
-    if (pin.port === 'B') {
-      const b = pin.bit;
-      if (b >= 8 && b <= 11) { level = this.buttons[b - 8] ? 0 : 1; driven = true; } // S1..S4 with 10k pull-ups
-      const sdiRp = this.rpInput(0x6a8, 0);
-      if (sdiRp === b && this.spi) { level = this.spi.misoLevel(key) ? 1 : 0; driven = true; }
-      const rxRp = this.rpInput(0x6a4, 0);
-      if (rxRp === b && !(b >= 8 && b <= 11 && this.buttons[b - 8])) { level = 1; driven = true; } // UART bridge idle high
+    const inputs = this.inputsByPin.get(key);
+    const active = inputs ? inputs.find((i) => i.asserted) : null;
+    if (active) { level = active.activeLow ? 0 : 1; driven = true; }
+    if (this.spi && this.spi.misoActive(key)) { level = this.spi.misoLevel(key) ? 1 : 0; driven = true; }
+    if (!driven && this.uartBridgePresent && pin.port === 'B' && this.rpInput(0x6a4, 0) === pin.bit) {
+      level = 1; driven = true; // UART bridge RX line idles high
+    }
+    if (!driven && inputs && inputs.length) {
+      // Unasserted button/switch: pull-up for active-low wiring, pull-down for active-high wiring.
+      level = inputs[0].activeLow ? 1 : 0; driven = true;
     }
     if (!driven && this.cnPullup(pin.cn)) level = 1;
-    if (this.isAnalog(pin) && !(pin.port === 'B' && pin.bit >= 8 && pin.bit <= 11)) return 0;
+    if (this.isAnalog(pin)) return 0; // digital input buffer disabled while the pin is analog (PCFG = 0)
     return level;
   }
 
@@ -305,8 +312,8 @@ export class PIC24HJ32GP202 {
   onPinEdge(pin, lvl, old) {
     const key = `R${pin.port}${pin.bit}`;
     const cpu = this.cpu, m = cpu.mem;
-    // The 25LC256 EEPROM's /CS is wired to RB12 on the virtual bench.
-    if (key === 'RB12' && this.spi) this.spi.onCS(lvl === 0);
+    // SPI EEPROM /CS is wired to the pin selected in the circuit (lvl is 0 or 1).
+    this.spi?.onPinChange(key, lvl);
     // Change Notification
     if (this.cnEnabled(pin.cn)) cpu.raise(IRQ.CN, true);
     // External interrupts
@@ -363,16 +370,70 @@ export class PIC24HJ32GP202 {
     if (this.waveEvents.length > 12000) this.waveEvents.splice(0, this.waveEvents.length - 9000);
   }
 
-  // ---- bench controls
-  setButton(index, pressed) {
-    if (index < 0 || index > 3) return;
-    this.buttons[index] = !!pressed;
+  // ---- configurable circuit / bench controls
+  /**
+   * Apply a circuit description { parts: [...] } (see emulator/circuit.js).
+   * Called whenever parts are added/removed/rewired, buttons or switches change state, or an analog
+   * source moves. Analog values, pin drivers, fitted EEPROMs and the UART bridge take effect immediately.
+   */
+  setCircuit(circuit) {
+    const parts = Array.isArray(circuit?.parts) ? circuit.parts : [];
+    const inputs = new Map();
+    const analog = new Float64Array(13);
+    let uart = false, spi = null, i2c = null;
+    for (const part of parts) {
+      switch (part.type) {
+        case 'button':
+        case 'switch': {
+          if (!part.pin) break;
+          if (!inputs.has(part.pin)) inputs.set(part.pin, []);
+          inputs.get(part.pin).push({ activeLow: part.activeLow !== false, asserted: !!part.asserted });
+          break;
+        }
+        case 'pot': {
+          const ch = analogChannelForPin(part.pin);
+          if (ch !== null) analog[ch] = Math.max(0, Math.min(3.3, Number(part.value) || 0));
+          break;
+        }
+        case 'temp': {
+          const ch = analogChannelForPin(part.pin);
+          if (ch !== null) analog[ch] = Math.max(0, Math.min(3.3, tempToVolts(Number(part.value) || 0)));
+          break;
+        }
+        case 'light': {
+          const ch = analogChannelForPin(part.pin);
+          if (ch !== null) analog[ch] = lightToVolts(Number(part.value) || 0);
+          break;
+        }
+        case 'spi_eeprom': spi = part; break;
+        case 'i2c_eeprom': i2c = part; break;
+        case 'uart': uart = true; break;
+        default: break; // LEDs are loads; their brightness is derived from pin levels in the UI
+      }
+    }
+    const oldSpiPresent = this.spiEepromPresent, oldCs = this.spiCsPin;
+    const oldI2cPresent = this.i2cEepromPresent, oldAddr = this.eepromI2C.baseAddress;
+    const newCs = spi ? (spi.csPin || 'RB12') : null;
+    this.circuit = { presetId: circuit?.presetId || 'custom', parts };
+    this.inputsByPin = inputs;
+    for (let ch = 0; ch < analog.length; ch++) this.analog[ch] = analog[ch];
+    this.uartBridgePresent = uart;
+    this.spiEepromPresent = !!spi;
+    this.spiCsPin = newCs;
+    this.i2cEepromPresent = !!i2c;
+    if (i2c) {
+      const a = Number(i2c.address);
+      this.eepromI2C.baseAddress = Number.isInteger(a) && a >= 0x50 && a <= 0x57 ? a : 0x50;
+    }
+    if (oldSpiPresent !== this.spiEepromPresent || oldCs !== newCs) this.spi?.afterCircuitChange();
+    if (oldI2cPresent !== this.i2cEepromPresent || oldAddr !== this.eepromI2C.baseAddress) this.i2c?.afterCircuitChange?.();
     this.recheckPins();
   }
 
   setAnalog(channel, volts) {
     if (channel < 0 || channel >= this.analog.length) return;
     this.analog[channel] = Math.max(0, Math.min(3.3, volts));
+    this.recheckPins();
   }
 
   getWaveLevel(key) {
@@ -458,8 +519,13 @@ export class PIC24HJ32GP202 {
         u1rx: this.rpInput(0x6a4, 0), sdi1: this.rpInput(0x6a8, 0), sck1: this.rpInput(0x6a8, 8),
         int1: this.rpInput(0x680, 8), int2: this.rpInput(0x682, 0), u1cts: this.rpInput(0x6a4, 8),
       },
-      signals: { ...this.signals, OC1: this.signalLevel('OC1'), OC2: this.signalLevel('OC2') }, buttons: [...this.buttons],
+      signals: { ...this.signals, OC1: this.signalLevel('OC1'), OC2: this.signalLevel('OC2') },
       analog: Array.from(this.analog),
+      peripherals: {
+        uartBridge: this.uartBridgePresent,
+        spiEeprom: this.spiEepromPresent, spiCsPin: this.spiCsPin,
+        i2cEeprom: this.i2cEepromPresent, i2cAddress: this.eepromI2C.baseAddress,
+      },
       uart: this.uart.snapshot(), adc: this.adc.snapshot(), oc: this.oc.snapshot(), timers: this.timers.snapshot(),
       spi: this.spi.snapshot(), i2c: this.i2c.snapshot(), osc: {
         fosc: this.osc.fosc(), fcy: this.fcy, source: this.osc.source, nosc: this.osc.fnosc,
@@ -475,4 +541,4 @@ export class PIC24HJ32GP202 {
   }
 }
 
-export { PINS, IO_PINS, LAB_ANALOGS };
+export { PINS, IO_PINS };

@@ -10,6 +10,7 @@ import pwmScope from '../../../examples/08_pwm_scope.c?raw';
 export const EXAMPLES = [
   {
     id: 'blinky',
+    circuitPreset: 'blinky',
     title: 'Blinky + UART',
     category: 'Startup',
     summary: 'RB0–RB7 LED chaser; UART output at 115200 baud.',
@@ -20,6 +21,7 @@ export const EXAMPLES = [
   },
   {
     id: 'buttons',
+    circuitPreset: 'buttons',
     title: 'INT1 + CN Pushbuttons',
     category: 'GPIO / Interrupts',
     summary: 'S1 on INT1 increments the LED counter; S2 on CN21 resets it.',
@@ -30,6 +32,7 @@ export const EXAMPLES = [
   },
   {
     id: 'timer1',
+    circuitPreset: 'timer1',
     title: 'Timer1 4 Hz Interrupt',
     category: 'Timers / PWM',
     summary: 'Timer1 toggles D0 and reports on UART every 250 ms.',
@@ -40,6 +43,7 @@ export const EXAMPLES = [
   },
   {
     id: 'pwm-scope',
+    circuitPreset: 'pwm-scope',
     title: 'Dual PWM 1 kHz',
     category: 'Timers / PWM',
     summary: 'OC1 fixed 25 %, OC2 ramping. Inspect both in Scope.',
@@ -50,6 +54,7 @@ export const EXAMPLES = [
   },
   {
     id: 'adc-pwm',
+    circuitPreset: 'adc-pwm',
     title: 'ADC → PWM Dimmer',
     category: 'Analog / PWM',
     summary: 'AN0 potentiometer sets duty on OC1 (RP13) and OC2 (RP6).',
@@ -60,6 +65,7 @@ export const EXAMPLES = [
   },
   {
     id: 'spi-logger',
+    circuitPreset: 'spi-logger',
     title: 'SPI Temperature Logger',
     category: 'Analog / PWM',
     summary: 'AN1 sensor → 25LC256 at 0x0100, then read-back verify.',
@@ -70,6 +76,7 @@ export const EXAMPLES = [
   },
   {
     id: 'uart-console',
+    circuitPreset: 'uart-console',
     title: 'UART Command Console',
     category: 'Serial / Memory',
     summary: 'RX interrupt, echo, and commands: help, on, off, status.',
@@ -80,6 +87,7 @@ export const EXAMPLES = [
   },
   {
     id: 'i2c-logger',
+    circuitPreset: 'i2c-logger',
     title: 'I²C EEPROM Boot Logger',
     category: 'Serial / Memory',
     summary: '24LC256 at 0x50 stores boot count and signature; Reset increments.',

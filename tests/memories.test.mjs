@@ -5,8 +5,11 @@ import { EEPROM24LC256, EEPROM25LC256 } from '../src/renderer/emulator/periphera
 test('24LC256 I2C protocol: pointer write, sequential write, current-address read', () => {
   const ee = new EEPROM24LC256(0x50);
   assert.equal(ee.matches(0x50), true);
-  assert.equal(ee.matches(0x57), true);
+  assert.equal(ee.matches(0x57), false); // one chip, one strapped address
   assert.equal(ee.matches(0x4f), false);
+  const ee53 = new EEPROM24LC256(0x53);
+  assert.equal(ee53.matches(0x53), true);
+  assert.equal(ee53.matches(0x50), false);
   ee.begin();
   ee.writeByte(0x01); ee.writeByte(0x00);        // pointer = 0x0100
   ee.writeByte(0xde); ee.writeByte(0xad);        // two data bytes
