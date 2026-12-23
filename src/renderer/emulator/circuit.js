@@ -15,6 +15,16 @@ export const ANALOG_PIN_OPTIONS = IO_PINS
   .map((p) => ({ value: `R${p.port}${p.bit}`, label: `${p.name}·AN${p.analog}`, pin: p.num, channel: p.analog }));
 
 const DIGITAL_SET = new Set(DIGITAL_PIN_OPTIONS.map((p) => p.value));
+
+export const LCD_PINS = { rs: 'RB5', rw: 'RB6', e: 'RB7', data: ['RB8', 'RB9', 'RB10', 'RB11', 'RB12', 'RB13', 'RB14', 'RB15'], backlight: 'RA1' };
+export const KEYPAD_ROWS = ['RB8', 'RB9', 'RB10', 'RB11'];
+export const KEYPAD_COLS = ['RA1', 'RA4', 'RA2'];
+export const KEYPAD_KEYS = [
+  ['1', '2', '3'],
+  ['4', '5', '6'],
+  ['7', '8', '9'],
+  ['ESC', '0', 'ENTER'],
+];
 const ANALOG_MAP = new Map(ANALOG_PIN_OPTIONS.map((p) => [p.value, p.channel]));
 
 export const PART_DEFS = {
@@ -54,10 +64,27 @@ export const PART_DEFS = {
     name: 'UART bridge', short: 'UART', category: 'Instrument', tone: 'uart', prefix: 'UART', start: 1,
     description: 'USB–UART bridge attached to UART1; U1TX/U1RX pins are selected in firmware with PPS.',
   },
+  lcd: {
+    name: '16×2 LCD module', short: 'LCD', category: 'Display', tone: 'lcd', prefix: 'LCD', start: 1,
+    description: 'Character LCD module: RS RB5, RW RB6, E RB7, D0–D7 RB8–RB15, backlight RA1 (Lab 3–7).',
+  },
+  keypad: {
+    name: '4×3 keypad', short: 'Keypad', category: 'Input', tone: 'keypad', prefix: 'KEY', start: 1,
+    description: 'Matrix keypad: rows RB8–RB11, columns RA1 / RA4 / RA2 (Lab 6–7).',
+  },
+  buzzer: {
+    name: 'Buzzer', short: 'Buzzer', category: 'Digital out', tone: 'buzzer', prefix: 'BZ', start: 1,
+    description: 'Buzzer driven by OC1/PWM or a GPIO pin (Lab 4: RB3 / RP3).',
+  },
 };
+
+/** Parts shown in the ADD PART palette — the components wired in the CEN318 labs. */
+export const ADDABLE_PART_TYPES = ['led', 'button', 'buzzer', 'pot', 'temp', 'lcd', 'keypad', 'spi_eeprom'];
+export const SINGLETON_TYPES = new Set(['spi_eeprom', 'i2c_eeprom', 'uart', 'lcd', 'keypad']);
 
 export const ANALOG_TYPES = new Set(['pot', 'temp', 'light']);
 export const DIGITAL_INPUT_TYPES = new Set(['button', 'switch']);
+export const BUZZER_PINS = ['RB3', 'RB2', 'RB6', 'RB13', 'RB14', 'RB0', 'RB1', 'RB4', 'RB5'];
 export const TONE_BY_TYPE = Object.fromEntries(Object.entries(PART_DEFS).map(([t, d]) => [t, d.tone]));
 
 /** Analog input channel (ANx) for a pin key such as RA0 or RB3, or null when the pin has no ADC input. */
@@ -104,6 +131,7 @@ function pickPin(type, parts) {
   if (type === 'button' || type === 'switch') order = INPUT_ORDER;
   else if (ANALOG_TYPES.has(type)) order = ANALOG_ORDER;
   else if (type === 'spi_eeprom') order = CS_ORDER;
+  else if (type === 'buzzer') order = BUZZER_PINS;
   return order.find((p) => !used.has(p)) || order[0];
 }
 
@@ -135,6 +163,12 @@ export function defaultPart(type, parts = [], overrides = {}) {
       return { id, type, label, address: 0x50, ...overrides };
     case 'uart':
       return { id, type, label, ...overrides };
+    case 'buzzer':
+      return { id, type, label, pin: pickPin('buzzer', parts), ...overrides };
+    case 'lcd':
+      return { id, type, label, ...overrides };
+    case 'keypad':
+      return { id, type, label, pressed: null, ...overrides };
     default:
       return null;
   }
@@ -167,6 +201,14 @@ function normalizePart(raw, parts) {
     const range = type === 'pot' ? [0, 3.3] : type === 'temp' ? [-20, 80] : [0, 1000];
     const v = Number(p.value);
     return { ...base, pin: analogChannelForPin(p.pin) !== null ? p.pin : base.pin, value: clamp(Number.isFinite(v) ? v : base.value, range[0], range[1]) };
+  }
+  if (type === 'lcd') return { ...base };
+  if (type === 'keypad') {
+    const pressed = Number.isInteger(p.pressed) && p.pressed >= 0 && p.pressed < 12 ? p.pressed : null;
+    return { ...base, pressed };
+  }
+  if (type === 'buzzer') {
+    return { ...base, pin: isDigitalPin(p.pin) ? p.pin : base.pin };
   }
   // LED / button / switch
   const activeLow = typeof p.activeLow === 'boolean' ? p.activeLow : base.activeLow;
@@ -246,7 +288,52 @@ const rawPresets = [
     ],
   },
   {
-    id: 'dev-board', group: 'Templates', name: 'Dev board (all peripherals)',
+    id: 'lab2', group: 'CEN318 Labs', name: 'Lab 2 · LED D1 (RB2)',
+    description: 'Lab 2: LED D1 on RB2.',
+    parts: [led('led-0', 'D1', 'RB2')],
+  },
+  {
+    id: 'lab3', group: 'CEN318 Labs', name: 'Lab 3 · LCD module',
+    description: 'Lab 3: 16×2 LCD module (RS RB5, RW RB6, E RB7, D0–D7 RB8–RB15).',
+    parts: [{ id: 'lcd-1', type: 'lcd', label: 'LCD1' }],
+  },
+  {
+    id: 'lab4', group: 'CEN318 Labs', name: 'Lab 4 · Timers, OC, LED, buzzer',
+    description: 'Lab 4: SW1 on RA0, LED D1 on RB2, buzzer on RB3, LCD module.',
+    parts: [
+      led('led-0', 'D1', 'RB2'),
+      button('btn-sw1', 'SW1', 'RA0'),
+      { id: 'buzzer-1', type: 'buzzer', label: 'BZ1', pin: 'RB3' },
+      { id: 'lcd-1', type: 'lcd', label: 'LCD1' },
+    ],
+  },
+  {
+    id: 'lab5', group: 'CEN318 Labs', name: 'Lab 5 · Oscillator module',
+    description: 'Lab 5: SW1 on RA0 and the LCD module; OC1 on RB3/RP3 for the logic analyzer.',
+    parts: [
+      button('btn-sw1', 'SW1', 'RA0'),
+      { id: 'lcd-1', type: 'lcd', label: 'LCD1' },
+    ],
+  },
+  {
+    id: 'lab6', group: 'CEN318 Labs', name: 'Lab 6 · Keypad, interrupts, power saving',
+    description: 'Lab 6: 4×3 keypad (rows RB8–RB11, cols RA1/RA4/RA2) and LCD module.',
+    parts: [
+      { id: 'keypad-1', type: 'keypad', label: 'KEY1', pressed: null },
+      { id: 'lcd-1', type: 'lcd', label: 'LCD1' },
+    ],
+  },
+  {
+    id: 'lab7', group: 'CEN318 Labs', name: 'Lab 7 · SPI EEPROM',
+    description: 'Lab 7: 25LC256 EEPROM on CS RB5 (SDO RB4/RP4, SDI RB2/RP2, SCK RB3/RP3), LCD and keypad.',
+    parts: [
+      { id: 'spi-1', type: 'spi_eeprom', label: 'U4', csPin: 'RB5' },
+      { id: 'keypad-1', type: 'keypad', label: 'KEY1', pressed: null },
+      { id: 'lcd-1', type: 'lcd', label: 'LCD1' },
+    ],
+  },
+  {
+    id: 'dev-board', group: 'Legacy', name: 'Dev board (all peripherals)',
     description: 'All built-in bench parts: 8 LEDs, 4 keys, three analog sources, both EEPROMs and UART.',
     parts: [
       ...LEDs8,
@@ -258,6 +345,18 @@ const rawPresets = [
       { id: 'spi-1', type: 'spi_eeprom', label: 'U2', csPin: 'RB12' },
       { id: 'i2c-1', type: 'i2c_eeprom', label: 'U3', address: 0x50 },
       { id: 'uart-1', type: 'uart', label: 'UART1' },
+    ],
+  },
+  {
+    id: 'lab-board', group: 'CEN318 Labs', name: 'CEN318 lab board (all lab parts)',
+    description: 'Lab board parts: LEDs D0–D7, SW1 on RA0, buzzer on RB3, LCD, keypad and 25LC256 SPI EEPROM.',
+    parts: [
+      ...LEDs8,
+      button('btn-sw1', 'SW1', 'RA0'),
+      { id: 'buzzer-1', type: 'buzzer', label: 'BZ1', pin: 'RB3' },
+      { id: 'lcd-1', type: 'lcd', label: 'LCD1' },
+      { id: 'keypad-1', type: 'keypad', label: 'KEY1', pressed: null },
+      { id: 'spi-1', type: 'spi_eeprom', label: 'U4', csPin: 'RB5' },
     ],
   },
   {
@@ -299,6 +398,15 @@ export function getPinAttachments(circuit) {
       if (part.pin) map[part.pin] = { label: part.label, tone: 'analog', type: part.type, analog: true };
     } else if (part.type === 'spi_eeprom') {
       if (part.csPin) map[part.csPin] = { label: `${part.label}·CS`, tone: 'spi', type: part.type, analog: false };
+    } else if (part.type === 'buzzer') {
+      if (part.pin) map[part.pin] = { label: part.label, tone: 'buzzer', type: part.type, analog: false };
+    } else if (part.type === 'lcd') {
+      map[LCD_PINS.rs] = { label: `${part.label}·RS`, tone: 'lcd', type: part.type, analog: false };
+      map[LCD_PINS.rw] = { label: `${part.label}·RW`, tone: 'lcd', type: part.type, analog: false };
+      map[LCD_PINS.e] = { label: `${part.label}·E`, tone: 'lcd', type: part.type, analog: false };
+    } else if (part.type === 'keypad') {
+      KEYPAD_ROWS.forEach((pin, i) => { map[pin] = { label: `${part.label}·R${i + 1}`, tone: 'keypad', type: part.type, analog: false }; });
+      KEYPAD_COLS.forEach((pin, i) => { map[pin] = { label: `${part.label}·C${i + 1}`, tone: 'keypad', type: part.type, analog: false }; });
     }
   }
   return map;
@@ -331,6 +439,18 @@ export function getConnections(circuit, pps = {}) {
       case 'uart':
         add(pps.u1txPin, part, 'uart', 'TX');
         add(pps.u1rxPin, part, 'uart', 'RX');
+        break;
+      case 'buzzer': add(part.pin, part, 'buzzer'); break;
+      case 'lcd':
+        add(LCD_PINS.rs, part, 'lcd', 'RS');
+        add(LCD_PINS.rw, part, 'lcd', 'RW');
+        add(LCD_PINS.e, part, 'lcd', 'E');
+        add(LCD_PINS.data[0], part, 'lcd', 'D0');
+        add(LCD_PINS.data[7], part, 'lcd', 'D7');
+        break;
+      case 'keypad':
+        KEYPAD_ROWS.forEach((pin, i) => add(pin, part, 'keypad', `R${i + 1}`));
+        KEYPAD_COLS.forEach((pin, i) => add(pin, part, 'keypad', `C${i + 1}`));
         break;
       default: break;
     }

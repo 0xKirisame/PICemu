@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EXAMPLES } from './examples/index.js';
 import { PIC24HJ32GP202 } from './emulator/pic24hj32gp202.js';
-import { getPreset, normalizeCircuit, createPart } from './emulator/circuit.js';
+import { getPreset, normalizeCircuit, createPart, SINGLETON_TYPES } from './emulator/circuit.js';
 import { webCompile, isWebDemo } from './web-compiler.js';
 import Toolbar from './components/Toolbar.jsx';
 import Sidebar from './components/Sidebar.jsx';
@@ -293,7 +293,7 @@ export default function App() {
       try {
         const savedCircuit = {
           ...circuit,
-          parts: circuit.parts.map((p) => (p.type === 'button' ? { ...p, asserted: false } : p)),
+          parts: circuit.parts.map((p) => (p.type === 'button' ? { ...p, asserted: false } : p.type === 'keypad' ? { ...p, pressed: null } : p)),
         };
         localStorage.setItem(STORAGE_KEY, JSON.stringify({
           projectName: project.projectName, code: project.code, exampleId: project.exampleId,
@@ -403,8 +403,8 @@ export default function App() {
   // ---- circuit editing actions (live; no recompilation needed) ----
   const handleAddPart = useCallback((type) => {
     const prev = circuitRef.current;
-    const singleton = type === 'spi_eeprom' || type === 'i2c_eeprom' || type === 'uart';
-    if (singleton && prev.parts.some((p) => p.type === type)) return; // one of each bridge/memory is supported
+    const singleton = SINGLETON_TYPES.has(type);
+    if (singleton && prev.parts.some((p) => p.type === type)) return; // one of each display/keypad/bridge/memory is supported
     const part = createPart(type, prev);
     if (!part) return;
     setCircuitNow({ presetId: 'custom', parts: [...prev.parts, part] });
@@ -484,10 +484,17 @@ export default function App() {
     if (compileLockRef.current) return;
     const dev = deviceRef.current;
     const wasRunning = runStateRef.current === 'running';
-    // Release momentary pushbuttons; slide switches keep their physical position.
+    // Release momentary pushbuttons and keypad keys; slide switches keep their physical position.
     const cur = circuitRef.current;
-    if (cur.parts.some((p) => p.type === 'button' && p.asserted)) {
-      const next = { ...cur, parts: cur.parts.map((p) => (p.type === 'button' && p.asserted ? { ...p, asserted: false } : p)) };
+    if (cur.parts.some((p) => (p.type === 'button' && p.asserted) || (p.type === 'keypad' && p.pressed !== null && p.pressed !== undefined))) {
+      const next = {
+        ...cur,
+        parts: cur.parts.map((p) => {
+          if (p.type === 'button' && p.asserted) return { ...p, asserted: false };
+          if (p.type === 'keypad' && p.pressed !== null && p.pressed !== undefined) return { ...p, pressed: null };
+          return p;
+        }),
+      };
       setCircuitNow(next);
     }
     dev.cpu.cycles = 0;

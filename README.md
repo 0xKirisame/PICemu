@@ -39,13 +39,13 @@ Double-click it in Finder, or run `open "release/mac-arm64/PIC24 Lab.app"`. No t
 
 The right-hand **Circuit** panel is a small Tinkercad-style workbench built around the 28-pin PIC24 package. Nothing is fixed to the chip except the MCU itself: you choose which peripherals are fitted and which pins they use.
 
-- **Parts palette (`ADD PART`)**: add LEDs, pushbuttons, slide switches, potentiometers, temperature sensors, light sensors, SPI EEPROM (25LC256), I²C EEPROM (24LC256) and a UART terminal bridge. Multiple LEDs, buttons, switches and analog sources are supported; one of each EEPROM/bridge can be fitted at a time.
-- **Wiring**: every part card has a PIC pin selector (and polarity for LEDs/buttons/switches, `/CS` pin for the SPI EEPROM, slave address for the I²C EEPROM). Wiring applies immediately, even while the firmware is running, and requires no rebuild.
+- **Parts palette (`ADD PART`)**: the CEN318 lab parts — LED, pushbutton (SW1), buzzer, potentiometer, temperature sensor, 16×2 LCD module, 4×3 matrix keypad and 25LC256 SPI EEPROM. Multiple LEDs/buttons/analog sources are supported; one each of LCD/keypad/EEPROM can be fitted at a time.
+- **Wiring**: LEDs/buttons/buzzer/potentiometer/temperature sensor and SPI EEPROM have PIC pin selectors (and polarity for LEDs/buttons). The LCD and keypad use the fixed lab-board wiring (LCD: RS RB5, RW RB6, E RB7, D0–D7 RB8–RB15, backlight RA1; keypad: rows RB8–RB11, columns RA1/RA4/RA2). Wiring applies immediately, even while the firmware is running, and requires no rebuild.
 - **Visual patch panel**: the chip shows live pin levels, peripheral functions (PPS outputs/inputs, I²C, analog) and attached part labels. Colored wires run from pin pads on the chip to the fitted part cards; the wires redraw as parts are added, removed, rewired or the window is resized.
 - **Interactive parts**: hold a pushbutton with the mouse/touchpad, toggle a slide switch, drag a potentiometer/temperature/light slider. Analog parts map to the ADC channel of the pin you select (only `ANx`-capable pins are offered).
 - **Loads and inputs**: LEDs light from the electrical pin level (including inverted active-low wiring) and show brightness for OC1/OC2 PWM outputs. Pushbuttons and slide switches model either active-low (`GND` + pull-up) or active-high (`3V3` + pull-down) wiring and can drive GPIO reads, INT0/1/2, Change Notification, IC and timer inputs.
-- **Memory and bridge presence**: removing the SPI EEPROM, I²C EEPROM or UART bridge really disconnects it (NACKs / floating MISO / no terminal RX). Adding it back takes effect live, and EEPROM contents remain non-volatile for the life of the app session.
-- **Circuit templates**: selecting an example program loads a matching circuit preset (e.g. `SPI Temperature Logger` loads the 25LC256, temperature sensor, verify LED and UART bridge). The `CIRCUIT` selector in the bench header can load any preset without changing your code; `Dev board (all peripherals)` fits the full set and `PIC only` starts bare. Any edit switches the circuit to `Custom circuit`, which is saved with the project in local storage.
+- **Interactive lab parts**: the LCD shows the characters written by `lcd.c`/the course LCD stubs with backlight state; the keypad has clickable keys mapped to the 4×3 matrix scanned by `keypad.c`; the buzzer shows GPIO/PWM tone state (OC1/OC2); removing the SPI EEPROM really disconnects it (floating MISO) and EEPROM contents stay non-volatile for the session.
+- **Circuit templates**: the `CIRCUIT` selector includes `CEN318 Labs` presets for Lab 2–7 and the full CEN318 lab board, plus the original example circuits. Loading a template replaces parts without changing your code; `PIC only` starts bare. Any edit switches the circuit to `Custom circuit`, which is saved with the project in local storage.
 - **Local checks**: the workbench warns when two input/output parts share the same pin or two analog parts share an `ANx` input; the chip labels and wires show the current physical connections as you edit.
 
 The workbench is a point-to-point peripheral-to-PIC wiring model, not a full SPICE netlist: each part terminal is wired to a PIC pin (plus an implied supply/ground rail through the active-high/active-low choice). UART, SPI clock/data and OC outputs still reach pins through the firmware's PPS configuration, and I²C pins still follow the `ALTI2C` configuration bit.
@@ -97,7 +97,7 @@ References: **PIC24HJ32GP202/204 and PIC24HJ16GP304 Data Sheet DS70289J** and th
 - Flash erase/write via `NVMCON` is not emulated (table writes stay in the write latches; PSV reads of flash work).
 - SPI slave, I²C slave, framed SPI, and external timer clock/capture pins are not modelled; timers run from the internal `Fcy` clock only.
 - ADC scan/multi-channel sampling, comparator/fault features, and center-aligned PWM details are simplified. DO/DSP accumulator instructions and JTAG are not emulated.
-- The circuit workbench wires each peripheral terminal to a PIC24 pin and an implied rail; it does not simulate arbitrary pin-to-pin nets, resistors/capacitors, transistors or multiple peripherals sharing a bus (only one SPI EEPROM, one I²C EEPROM and one UART bridge are supported). UART/SPI clock+data and OC outputs still require the firmware to configure PPS; I²C pins are fixed by `ALTI2C`.
+- The circuit workbench wires each peripheral terminal to a PIC24 pin and an implied rail; it does not simulate arbitrary pin-to-pin nets, resistors/capacitors or transistors. SPI clock/data and OC outputs still require the firmware to configure PPS. Legacy example presets keep working with I²C EEPROM and UART bridge, but those parts are no longer in the CEN318 `ADD PART` palette.
 - The instruction core is adapted from [silinx-pic24](https://github.com/pmnmalo/Silinx) (MIT). See [licences](#licences-and-third-party-components).
 
 ## Workbench reference
@@ -108,13 +108,14 @@ Parts in the `ADD PART` palette and how their terminals behave:
 |---|---|---|
 | LED | any I/O pin + `HIGH` or `LOW` | `HIGH`: anode → pin, cathode → GND (lit when the pin is driven high). `LOW`: anode → 3V3, cathode → pin (lit when the pin is driven low). The pin must be an output (`TRIS = 0`) or a peripheral output; an input pin is high-impedance and leaves the LED off. PWM on OC1/OC2 changes brightness. |
 | Pushbutton | any I/O pin + `HIGH` or `LOW` | Momentary. `LOW` (default): pin → GND when pressed, pull-up when open — so the pin reads `0` when pressed and `1` when released. `HIGH`: pin → 3V3 when pressed (reads `1`), pull-down when open (reads `0`). |
-| Slide switch | any I/O pin + `HIGH` or `LOW` | Same electrical model as a pushbutton, but latched on click. With `LOW` wiring, `OFF` reads `1` and `ON` reads `0`. |
+| Buzzer | any I/O pin (default RB3/RP3) | Shows ON for a driven-high GPIO output, or TONE with frequency/duty when driven by OC1/OC2 PWM (Lab 4). |
 | Potentiometer | analog-capable pin (`AN0–AN12`) | Wiper drives that pin's ADC channel, 0–3.3 V slider. |
 | Temperature sensor | analog-capable pin | TC1047A: 0.5 V + 10 mV/°C (−20…80 °C). |
-| Light sensor | analog-capable pin | 0–1000 lx → 0–3.3 V. |
-| SPI EEPROM 25LC256 | any I/O pin for `/CS`; SCK/SDO/SDI via SPI1 PPS | Selected while `/CS` is low. WREN/WRITE/READ/RDSR/WRSR, 64-byte page wrap. No ACK/MISO data when not fitted. |
-| I²C EEPROM 24LC256 | address `0x50–0x57`; SCL/SDA fixed by `ALTI2C` | `ALTI2C = ON` → RB5/RB6 (`ASDA1`/`ASCL1`); `ALTI2C = OFF`/erased → RB8/RB9 (`SDA1`/`SCL1`). |
-| UART bridge | UART1 module; U1TX/U1RX via PPS | Terminal taps UART1. Without the bridge, RX bytes are dropped and TX is not shown. |
+| 16×2 LCD module | fixed lab wiring | HD44780-style 16×2 display: RS RB5, RW RB6, E RB7, D0–D7 RB8–RB15, backlight RA1. Busy flag reads clear; writes latch on E falling edge. |
+| 4×3 matrix keypad | fixed lab wiring | Rows RB8–RB11 (pulled high) and columns RA1 / RA4 / RA2. Pressing a key grounds its row only while that key's column is driven low, matching the `keypad.c` scan. |
+| SPI EEPROM 25LC256 | any I/O pin for `/CS` (Lab 7 uses RB5); SCK/SDO/SDI via SPI1 PPS | Selected while `/CS` is low. WREN/WRITE/READ/RDSR/WRSR, 64-byte page wrap. No ACK/MISO data when not fitted. |
+
+The bench also keeps legacy internal support for the original example circuits (slide switch, light sensor, 24LC256 I²C EEPROM and UART bridge), but they are not offered in the CEN318 `ADD PART` palette.
 
 Analog-capable pins and their ADC channels: `RA0/AN0`, `RA1/AN1`, `RB0/AN2`, `RB1/AN3`, `RB2/AN4`, `RB3/AN5`, `RB15/AN9`, `RB14/AN10`, `RB13/AN11`, `RB12/AN12`.
 

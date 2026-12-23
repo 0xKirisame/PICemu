@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Lightbulb, Hand, ToggleLeft, SlidersHorizontal, Thermometer, Sun, HardDrive, MemoryStick,
-  Terminal, X, Plus, TriangleAlert,
+  Terminal, X, Plus, TriangleAlert, Monitor, Grid3X3, Volume2,
 } from 'lucide-react';
 import { PINS, tempToVolts, lightToVolts } from '../emulator/pins.js';
 import {
   PART_DEFS, PRESETS, DIGITAL_PIN_OPTIONS, ANALOG_PIN_OPTIONS, ANALOG_TYPES,
+  ADDABLE_PART_TYPES, SINGLETON_TYPES, LCD_PINS, KEYPAD_ROWS, KEYPAD_COLS, KEYPAD_KEYS,
   analogChannelForPin, getPinAttachments, getConnections, getCircuitWarnings,
 } from '../emulator/circuit.js';
 
@@ -18,12 +19,11 @@ const FUNCTION_TONE = {
 const PART_ICON = {
   led: Lightbulb, button: Hand, switch: ToggleLeft, pot: SlidersHorizontal, temp: Thermometer,
   light: Sun, spi_eeprom: HardDrive, i2c_eeprom: MemoryStick, uart: Terminal,
+  lcd: Monitor, keypad: Grid3X3, buzzer: Volume2,
 };
 
-const PALETTE = [
-  ['led', 'LED'], ['button', 'Button'], ['switch', 'Switch'], ['pot', 'Pot'], ['temp', 'Temp'],
-  ['light', 'Light'], ['spi_eeprom', 'SPI EE'], ['i2c_eeprom', 'I²C EE'], ['uart', 'UART'],
-];
+// Palette = the components actually wired in the CEN318 labs.
+const PALETTE = ADDABLE_PART_TYPES.map((type) => [type, PART_DEFS[type].short]);
 
 const ANALOG_CFG = {
   pot: { title: 'Potentiometer', min: 0, max: 3.3, step: 0.01, format: (v) => `${Number(v).toFixed(2)} V`, volts: (v) => Number(v), tone: 'pot' },
@@ -31,7 +31,7 @@ const ANALOG_CFG = {
   light: { title: 'Light sensor', min: 0, max: 1000, step: 5, format: (v) => `${Math.round(v)} lx`, volts: lightToVolts, tone: 'light' },
 };
 
-const WIDE_TYPES = new Set(['spi_eeprom', 'i2c_eeprom', 'uart']);
+const WIDE_TYPES = new Set(['spi_eeprom', 'i2c_eeprom', 'uart', 'lcd', 'keypad']);
 
 function clamp01(v) { return Math.max(0, Math.min(1, v)); }
 
@@ -330,6 +330,91 @@ function PartCard({ part, snapshot, pps, onConfigure, onInteract, onRemove, onOp
         </div>
       </>
     );
+  } else if (part.type === 'lcd') {
+    titleText = '16×2 LCD module';
+    const lcd = snap.lcd || { lines: [' '.repeat(16), ' '.repeat(16)], on: false, backlight: false, writes: 0, commands: 0 };
+    body = (
+      <div className="lcd-layout">
+        <div className={`lcd-screen ${lcd.on ? 'on' : ''} ${lcd.backlight ? 'backlight' : ''}`} aria-label="LCD display">
+          <div className="lcd-line">{lcd.lines[0]}</div>
+          <div className="lcd-line">{lcd.lines[1]}</div>
+        </div>
+        <div className="lcd-info">
+          <div className="part-wide-block">
+            <span>RS <b>{LCD_PINS.rs}</b></span>
+            <span>RW <b>{LCD_PINS.rw}</b></span>
+            <span>E <b>{LCD_PINS.e}</b></span>
+            <span>D0–D7 <b>RB8–RB15</b></span>
+            <span>BL <b>{LCD_PINS.backlight}</b></span>
+          </div>
+          <div className="part-wide-stats">CMD {lcd.commands} · DATA {lcd.writes} · {lcd.backlight ? 'BACKLIGHT ON' : 'BACKLIGHT OFF'}</div>
+        </div>
+      </div>
+    );
+  } else if (part.type === 'keypad') {
+    titleText = '4×3 matrix keypad';
+    const pressedKey = Number.isInteger(part.pressed) ? KEYPAD_KEYS[Math.floor(part.pressed / 3)]?.[part.pressed % 3] : null;
+    body = (
+      <div className="keypad-layout">
+        <div className="keypad-grid" role="group" aria-label="4 by 3 keypad">
+          {KEYPAD_KEYS.flatMap((row, r) => row.map((key, c) => {
+            const idx = r * 3 + c;
+            return (
+              <button
+                key={key}
+                type="button"
+                className={`keypad-key ${part.pressed === idx ? 'pressed' : ''} ${key.length > 1 ? 'wide-label' : ''}`}
+                aria-label={`Keypad ${key}`}
+                onPointerDown={(e) => { e.preventDefault(); try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ } onInteract(part.id, { pressed: idx }); }}
+                onPointerUp={() => onInteract(part.id, { pressed: null })}
+                onPointerCancel={() => onInteract(part.id, { pressed: null })}
+                onLostPointerCapture={() => { if (part.pressed === idx) onInteract(part.id, { pressed: null }); }}
+                onContextMenu={(e) => e.preventDefault()}
+              >{key}</button>
+            );
+          }))}
+        </div>
+        <div className="part-wide-block keypad-info">
+          <span>ROWS <b>{KEYPAD_ROWS.join(' · ')}</b></span>
+          <span>COLS <b>{KEYPAD_COLS.join(' · ')}</b></span>
+          <span>KEY <b>{pressedKey || '—'}</b></span>
+        </div>
+      </div>
+    );
+  } else if (part.type === 'buzzer') {
+    titleText = 'Buzzer';
+    const st = snap.pins[part.pin];
+    const oc = st?.output ? snap.oc.find((o) => `OC${o.channel}` === st.output) : null;
+    const driven = !!st && (st.tris === 0 || !!(st.output && st.output !== 'GPIO'));
+    let on = false, summary = 'OFF', detail = `${part.pin} = ${st?.level ?? 0}`;
+    if (oc && oc.enabled && oc.pwm) {
+      on = oc.duty > 0.001;
+      const timer = oc.timer === 'T3' ? snap.timers.t3 : snap.timers.t2;
+      const presc = [1, 8, 64, 256][(timer.con >> 4) & 3];
+      const freq = snap.fcy / (presc * (timer.pr + 1));
+      summary = on ? 'TONE' : 'OFF';
+      detail = `${freq >= 1000 ? `${(freq / 1000).toFixed(2)} kHz` : `${freq.toFixed(0)} Hz`} · ${Math.round(oc.duty * 100)}%`;
+    } else if (driven && st.level) {
+      on = true; summary = 'ON';
+    }
+    titleText = 'Buzzer';
+    body = (
+      <>
+        <div className="part-visual">
+          <div className={`buzzer ${on ? 'on' : ''}`} title={`${part.label} · ${part.pin}`}>
+            <Volume2 size={15} />
+            <span className="buzzer-wave" />
+          </div>
+          <span className="part-state" title={`${part.label}: ${part.pin}${oc ? ' · ' + oc.modeName : ''}`}>
+            {summary}<em>{detail}</em>
+          </span>
+        </div>
+        <div className="part-wire-row">
+          <PinSelect value={part.pin} onChange={(pin) => onConfigure(part.id, { pin })} title={`${part.label} signal pin`} />
+          <span className="analog-pin">PWM / GPIO</span>
+        </div>
+      </>
+    );
   } else if (part.type === 'spi_eeprom') {
     titleText = '25LC256 · SPI EEPROM';
     const e = snap.eeprom.spi;
@@ -479,7 +564,7 @@ export default function Bench({ snapshot, circuit, onAddPart, onRemovePart, onCo
 
   useLayoutEffect(() => { measure(); }, [wireSpec, parts.length, measure]);
 
-  const groups = ['Examples', 'Templates'];
+  const groups = ['CEN318 Labs', 'Examples', 'Templates'];
 
   return (
     <section className="bench-card circuit-card">
@@ -511,7 +596,7 @@ export default function Bench({ snapshot, circuit, onAddPart, onRemovePart, onCo
         <span className="palette-label">ADD PART</span>
         {PALETTE.map(([type, label]) => {
           const Icon = PART_ICON[type];
-          const singleton = type === 'spi_eeprom' || type === 'i2c_eeprom' || type === 'uart';
+          const singleton = SINGLETON_TYPES.has(type);
           const fitted = singleton && parts.some((p) => p.type === type);
           return (
             <button
@@ -539,7 +624,7 @@ export default function Bench({ snapshot, circuit, onAddPart, onRemovePart, onCo
             {parts.length === 0 ? (
               <div className="circuit-empty">
                 <b>NO PERIPHERALS FITTED</b>
-                Use the palette above to add a part, or load a circuit template for one of the example programs.
+                Use the palette above to add a lab part, or load a CEN318 lab circuit template.
               </div>
             ) : parts.map((part) => (
               <PartCard

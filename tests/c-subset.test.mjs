@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { compileC } from '../src/renderer/compiler/index.js';
 import { PIC24HJ32GP202 } from '../src/renderer/emulator/pic24hj32gp202.js';
-import { getPreset } from '../src/renderer/emulator/circuit.js';
+import { getPreset, PART_DEFS, ADDABLE_PART_TYPES, getPinAttachments } from '../src/renderer/emulator/circuit.js';
 import { ROOT, runCycles, hasXc16, setButtonByLabel } from './helpers.mjs';
 
 function compileSource(source) {
@@ -135,4 +135,93 @@ test('browser C compiler provides CEN318 LCD/keypad stubs when lab files are not
 
 test('native XC16 tests still available when staged', { skip: !hasXc16 && 'XC16 not staged' }, () => {
   assert.equal(hasXc16, true);
+});
+
+test('bench palette/parts match CEN318 labs and LCD/keypad/buzzer presets work', () => {
+  assert.deepEqual(ADDABLE_PART_TYPES, ['led', 'button', 'buzzer', 'pot', 'temp', 'lcd', 'keypad', 'spi_eeprom']);
+  for (const t of ['lcd', 'keypad', 'buzzer']) assert.ok(PART_DEFS[t]);
+  for (const old of ['switch', 'light', 'i2c_eeprom', 'uart']) assert.ok(!ADDABLE_PART_TYPES.includes(old));
+  for (const id of ['lab2', 'lab3', 'lab4', 'lab5', 'lab6', 'lab7', 'lab-board']) {
+    const c = getPreset(id);
+    assert.ok(c.parts.length > 0, id);
+  }
+  const lab7 = getPreset('lab7');
+  assert.equal(lab7.parts.find((p) => p.type === 'spi_eeprom').csPin, 'RB5');
+  const att = getPinAttachments(getPreset('lab6'));
+  assert.match(att.RB8.label, /R1/);
+  assert.match(att.RA1.label, /C1/);
+});
+
+test('virtual LCD module displays CEN318 LCD library output', () => {
+  const src = `
+    int main(void) {
+      init_LCD();
+      print_string_xy("CEN318", 1, 0);
+      print_byte_decimal_xy(42, 8, 1);
+      while (1) { }
+    }
+  `;
+  const r = compileSource(src);
+  const dev = loadCompiled(r, 'lab3');
+  runCycles(dev, 120_000);
+  const lcd = dev.snapshot().lcd;
+  assert.equal(lcd.present, true);
+  assert.equal(lcd.lines[0].trimEnd(), ' CEN318');
+  assert.equal(lcd.lines[1].slice(8, 11), '042');
+  assert.equal(dev.cpu.log.length, 0);
+});
+
+test('virtual 4x3 keypad part drives the CEN318 keypad stubs', async () => {
+  const src = `
+    uint8 k;
+    int main(void) {
+      init_keypad();
+      for (;;) {
+        if (key_pressed()) { k = read_key(); LATB = (LATB & 0xFF00) | k; }
+      }
+    }
+  `;
+  const r = compileSource(src);
+  const dev = loadCompiled(r, 'lab6');
+  const preset = getPreset('lab6');
+  const withKey = (idx) => ({ presetId: 'custom', parts: preset.parts.map((p) => (p.type === 'keypad' ? { ...p, pressed: idx } : p)) });
+  dev.setCircuit(withKey(4)); // key 5: row 2, column 2
+  runCycles(dev, 30_000);
+  assert.equal(dev.cpu.mem[0x2cc >> 1] & 0xff, 5);
+  dev.setCircuit(withKey(null));
+  runCycles(dev, 20_000);
+  dev.setCircuit(withKey(9)); // ESC
+  runCycles(dev, 30_000);
+  assert.equal(dev.cpu.mem[0x2cc >> 1] & 0xff, 0xfe);
+  assert.equal(dev.cpu.log.length, 0);
+});
+
+test('virtual LCD + keypad + SPI EEPROM run a Lab 7 style read/write flow', async () => {
+  const src = `
+    uint8 io(uint8 b) { SPI1BUF = b; while (!SPI1STATbits.SPIRBF) { } return (uint8)SPI1BUF; }
+    int main(void) {
+      uint8 i, b0, b1, b2;
+      init_LCD(); init_keypad();
+      SPI1CON1 = 0x007D;
+      _RP2R = 7; _RP3R = 8; _SDI1R = 4;
+      _ODCB5 = 0; _TRISB5 = 0;
+      SPI1STATbits.SPIEN = 1;
+      _LATB5 = 0; io(6); _LATB5 = 1;       // WREN
+      _LATB5 = 0; io(2); io(0x00); io(0x40); io(0xCC); io(0xAA); io(0x93); _LATB5 = 1; // WRITE
+      for (i = 0; i < 2000; i++) { }
+      _LATB5 = 0; io(3); io(0x00); io(0x40);
+      b0 = io(0); b1 = io(0); b2 = io(0);
+      _LATB5 = 1;
+      print_byte_hex_xy(b0, 4, 0);
+      print_byte_hex_xy(b1, 7, 0);
+      print_byte_hex_xy(b2, 10, 0);
+      while (1) { }
+    }
+  `;
+  const r = compileSource(src);
+  const dev = loadCompiled(r, 'lab7');
+  runCycles(dev, 400_000);
+  assert.deepEqual([...dev.eepromSPI.mem.slice(0x40, 0x43)], [0xcc, 0xaa, 0x93]);
+  assert.match(dev.snapshot().lcd.lines[0], /CC AA 93/);
+  assert.equal(dev.cpu.log.length, 0);
 });

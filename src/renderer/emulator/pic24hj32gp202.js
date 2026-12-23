@@ -7,7 +7,7 @@ import {
   IFS_BASE, IEC_BASE,
 } from './device.js';
 import { IO_PINS, PINS, tempToVolts, lightToVolts } from './pins.js';
-import { analogChannelForPin } from './circuit.js';
+import { analogChannelForPin, KEYPAD_COLS } from './circuit.js';
 import { attachSystem, SYS } from './peripherals/system.js';
 import { attachTimers } from './peripherals/timers.js';
 import { attachOc } from './peripherals/oc.js';
@@ -15,6 +15,7 @@ import { attachUart } from './peripherals/uart.js';
 import { attachSpi } from './peripherals/spi.js';
 import { attachI2c } from './peripherals/i2c.js';
 import { attachAdc } from './peripherals/adc.js';
+import { attachLcd } from './peripherals/lcd.js';
 import { EEPROM24LC256, EEPROM25LC256 } from './peripherals/memories.js';
 
 const GPIO = {
@@ -67,6 +68,7 @@ export class PIC24HJ32GP202 {
     this.spiEepromPresent = false;
     this.spiCsPin = null;
     this.i2cEepromPresent = false;
+    this.keypad = null;
     this.signals = Object.fromEntries(SIGNAL_NAMES.map((n) => [n, n === 'U1TX' || n === 'U1RTS' || n === 'SS1OUT' || n === 'SCL1' || n === 'SDA1' ? 1 : 0]));
     this.pinLevels = {};
     this.signalLevels = { ...this.signals };
@@ -85,6 +87,7 @@ export class PIC24HJ32GP202 {
     attachSpi(this);
     attachI2c(this);
     attachAdc(this);
+    attachLcd(this);
     this.attachPins();
 
     this.cpu.onReset = (cause) => this.handleReset(cause);
@@ -245,10 +248,38 @@ export class PIC24HJ32GP202 {
     return this.analog[pin.analog] ?? 0;
   }
 
+  /** Output level of a PORTB control bit (used by the virtual LCD's E/RW/RS lines). */
+  lcdControlBit(bit) {
+    const tris = this.trisReg('B'), lat = this.latReg('B');
+    if ((tris >> bit) & 1) return 0;
+    return (lat >> bit) & 1;
+  }
+
+  /** True when the virtual LCD is reading its status byte (E high, RW high). */
+  lcdReadActive() {
+    return !!(this.lcd?.isPresent() && this.lcdControlBit(7) && this.lcdControlBit(6));
+  }
+
+  /** True when the fitted keypad's pressed key connects this row to a column driven low. */
+  keypadPullsRowLow(pin) {
+    if (!this.keypad || pin.port !== 'B' || pin.bit < 8 || pin.bit > 11) return false;
+    const row = pin.bit - 8;
+    const pressed = this.keypad.pressed;
+    if (!Number.isInteger(pressed) || pressed < 0 || pressed >= 12) return false;
+    if (Math.floor(pressed / 3) !== row) return false;
+    const col = pressed % 3;
+    const colKey = KEYPAD_COLS[col];
+    const cpin = IO_PINS.find((p) => `R${p.port}${p.bit}` === colKey);
+    if (!cpin) return false;
+    const tris = this.trisReg(cpin.port), lat = this.latReg(cpin.port);
+    return !((tris >> cpin.bit) & 1) && !((lat >> cpin.bit) & 1);
+  }
+
   /** External drivers on a pin: wired buttons/switches, SPI MISO, the UART bridge RX line and pull-ups. */
   externalInput(pin) {
     const key = `R${pin.port}${pin.bit}`;
     let driven = false, level = 0;
+    if (this.keypadPullsRowLow(pin)) return 0;
     const inputs = this.inputsByPin.get(key);
     const active = inputs ? inputs.find((i) => i.asserted) : null;
     if (active) { level = active.activeLow ? 0 : 1; driven = true; }
@@ -260,6 +291,9 @@ export class PIC24HJ32GP202 {
       // Unasserted button/switch: pull-up for active-low wiring, pull-down for active-high wiring.
       level = inputs[0].activeLow ? 1 : 0; driven = true;
     }
+    if (!driven && this.keypad && pin.port === 'B' && pin.bit >= 8 && pin.bit <= 11) {
+      level = 1; driven = true; // keypad row pull-ups (idle high until a pressed key grounds it)
+    }
     if (!driven && this.cnPullup(pin.cn)) level = 1;
     if (this.isAnalog(pin)) return 0; // digital input buffer disabled while the pin is analog (PCFG = 0)
     return level;
@@ -268,6 +302,7 @@ export class PIC24HJ32GP202 {
   resolvePin(pin) {
     if (pin.kind !== 'io') return 0;
     const { port, bit } = pin;
+    if (this.lcdReadActive() && port === 'B' && bit >= 8) return (this.lcd.readByte() >> (bit - 8)) & 1;
     if (this.i2c && this.i2c.ownsPin(port, bit)) return this.i2c.pinLevel(port, bit) ? 1 : 0;
     if (port === 'B') {
       const fn = PPS_OUT_FUNCS[this.rpOutput(bit)];
@@ -296,6 +331,7 @@ export class PIC24HJ32GP202 {
   recheckPins() {
     if (this.initializing) {
       for (const p of IO_PINS) this.pinLevels[`R${p.port}${p.bit}`] = this.resolvePin(p);
+      this.lcd?.update();
       return;
     }
     for (const p of IO_PINS) {
@@ -307,6 +343,7 @@ export class PIC24HJ32GP202 {
       this.pushWave(key, lvl);
       this.onPinEdge(p, lvl, old);
     }
+    this.lcd?.update();
   }
 
   onPinEdge(pin, lvl, old) {
@@ -380,7 +417,7 @@ export class PIC24HJ32GP202 {
     const parts = Array.isArray(circuit?.parts) ? circuit.parts : [];
     const inputs = new Map();
     const analog = new Float64Array(13);
-    let uart = false, spi = null, i2c = null;
+    let uart = false, spi = null, i2c = null, lcd = false, keypad = null;
     for (const part of parts) {
       switch (part.type) {
         case 'button':
@@ -408,6 +445,11 @@ export class PIC24HJ32GP202 {
         case 'spi_eeprom': spi = part; break;
         case 'i2c_eeprom': i2c = part; break;
         case 'uart': uart = true; break;
+        case 'lcd': lcd = true; break;
+        case 'keypad':
+          keypad = { pressed: Number.isInteger(part.pressed) && part.pressed >= 0 && part.pressed < 12 ? part.pressed : null };
+          break;
+        case 'buzzer': break;
         default: break; // LEDs are loads; their brightness is derived from pin levels in the UI
       }
     }
@@ -418,6 +460,8 @@ export class PIC24HJ32GP202 {
     this.inputsByPin = inputs;
     for (let ch = 0; ch < analog.length; ch++) this.analog[ch] = analog[ch];
     this.uartBridgePresent = uart;
+    this.lcd.setPresent(lcd);
+    this.keypad = keypad;
     this.spiEepromPresent = !!spi;
     this.spiCsPin = newCs;
     this.i2cEepromPresent = !!i2c;
@@ -525,7 +569,9 @@ export class PIC24HJ32GP202 {
         uartBridge: this.uartBridgePresent,
         spiEeprom: this.spiEepromPresent, spiCsPin: this.spiCsPin,
         i2cEeprom: this.i2cEepromPresent, i2cAddress: this.eepromI2C.baseAddress,
+        lcd: !!this.lcd?.isPresent(), keypad: !!this.keypad,
       },
+      lcd: this.lcd?.snapshot(),
       uart: this.uart.snapshot(), adc: this.adc.snapshot(), oc: this.oc.snapshot(), timers: this.timers.snapshot(),
       spi: this.spi.snapshot(), i2c: this.i2c.snapshot(), osc: {
         fosc: this.osc.fosc(), fcy: this.fcy, source: this.osc.source, nosc: this.osc.fnosc,

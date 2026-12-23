@@ -788,6 +788,9 @@ button.dis-line:hover { color: #9fc4da; }
 .wire-line.wire-spi { stroke: #a99dca; }
 .wire-line.wire-i2c { stroke: #6cbfc9; }
 .wire-line.wire-uart { stroke: #cf8548; }
+.wire-line.wire-lcd { stroke: #b6c95e; }
+.wire-line.wire-keypad { stroke: #5fb9b0; }
+.wire-line.wire-buzzer { stroke: #e08d6f; }
 
 .wire-pad { fill: #283238; opacity: 0; }
 .wire-pad.on { opacity: 1; }
@@ -797,6 +800,9 @@ button.dis-line:hover { color: #9fc4da; }
 .wire-pad.pad-spi { fill: #a99dca; }
 .wire-pad.pad-i2c { fill: #6cbfc9; }
 .wire-pad.pad-uart { fill: #cf8548; }
+.wire-pad.pad-lcd { fill: #b6c95e; }
+.wire-pad.pad-keypad { fill: #5fb9b0; }
+.wire-pad.pad-buzzer { fill: #e08d6f; }
 .sub-led { fill: #d6a13f; }
 .sub-key { fill: #7fa9cf; }
 
@@ -823,6 +829,9 @@ button.dis-line:hover { color: #9fc4da; }
 .part-card.tone-spi .part-anchor { background: var(--violet); }
 .part-card.tone-i2c .part-anchor { background: #6cbfc9; }
 .part-card.tone-uart .part-anchor { background: var(--orange); }
+.part-card.tone-lcd .part-anchor { background: #b6c95e; }
+.part-card.tone-keypad .part-anchor { background: #5fb9b0; }
+.part-card.tone-buzzer .part-anchor { background: #e08d6f; }
 .part-head { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; min-width: 0; }
 .part-icon { color: var(--dim); flex: 0 0 auto; }
 .part-card.tone-led .part-icon { color: var(--amber); }
@@ -831,6 +840,9 @@ button.dis-line:hover { color: #9fc4da; }
 .part-card.tone-spi .part-icon { color: var(--violet); }
 .part-card.tone-i2c .part-icon { color: #6cbfc9; }
 .part-card.tone-uart .part-icon { color: var(--orange); }
+.part-card.tone-lcd .part-icon { color: #b6c95e; }
+.part-card.tone-keypad .part-icon { color: #5fb9b0; }
+.part-card.tone-buzzer .part-icon { color: #e08d6f; }
 .part-label { font-family: var(--mono); font-size: 8.5px; font-weight: 600; color: #d5dde2; letter-spacing: 0.2px; white-space: nowrap; flex: 0 0 auto; }
 .part-type { font-family: var(--sans); font-size: 8.5px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
 .part-remove {
@@ -896,6 +908,52 @@ button.dis-line:hover { color: #9fc4da; }
   color: #c2ced5; font-family: var(--mono); font-size: 7.8px; font-weight: 500; white-space: nowrap;
 }
 .part-link-btn:hover { border-color: var(--amber-2); color: #ecd39c; background: #1d2429; }
+
+
+/* ---- CEN318 lab parts: LCD, keypad, buzzer ------------------------------------------------ */
+.lcd-layout { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; min-width: 0; }
+.lcd-screen {
+  flex: 0 0 auto; width: 166px; padding: 6px 7px; border-radius: 2px;
+  background: #0c1410; border: 1px solid #2a3a31; box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.65);
+  font-family: var(--mono); font-size: 10px; line-height: 1.35; letter-spacing: 0.7px; color: #3b5c48;
+  white-space: pre; user-select: none; transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.lcd-screen.on { color: #9fe3b6; }
+.lcd-screen.backlight { background: #122019; box-shadow: inset 0 0 10px rgba(103, 190, 140, 0.16); }
+.lcd-line { height: 14px; overflow: hidden; }
+.lcd-info { flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.lcd-info .part-wide-block { white-space: normal; }
+.lcd-info .part-wide-stats { text-align: left; flex: none; }
+
+.keypad-layout { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.keypad-grid {
+  flex: 0 0 auto; display: grid; grid-template-columns: repeat(3, 34px); gap: 3px;
+  padding: 4px; background: #0d1215; border: 1px solid #2a343b; border-radius: 3px;
+}
+.keypad-key {
+  height: 22px; padding: 0; border-radius: 2px; border: 1px solid #35434c;
+  background: linear-gradient(180deg, #232c32, #192126); color: #cbd6dd;
+  font-family: var(--mono); font-size: 8px; font-weight: 600; letter-spacing: 0.2px;
+  touch-action: none; user-select: none;
+}
+.keypad-key.wide-label { font-size: 6.4px; }
+.keypad-key:hover { border-color: #4a5a65; color: #f0d9a8; }
+.keypad-key.pressed { background: #2c3726; border-color: #8fae62; color: #e6f5c4; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.5); }
+.keypad-info { flex: 1 1 150px; flex-direction: column; align-items: flex-start; gap: 2px; white-space: normal; }
+.keypad-info b { color: #c7d2d9; }
+
+.buzzer {
+  position: relative; width: 28px; height: 26px; flex: 0 0 auto; display: grid; place-items: center;
+  border-radius: 50%; border: 1px solid #3b464e; background: radial-gradient(circle at 35% 30%, #2a3339, #141a1e);
+  color: #7d8b95; transition: color 0.1s, border-color 0.1s, box-shadow 0.1s;
+}
+.buzzer.on { color: #f0b37a; border-color: #b87746; box-shadow: 0 0 9px rgba(224, 141, 111, 0.45); }
+.buzzer-wave { position: absolute; inset: -3px; border-radius: 50%; border: 1px solid transparent; pointer-events: none; }
+.buzzer.on .buzzer-wave { border-color: rgba(224, 141, 111, 0.45); animation: buzzer-pulse 0.55s ease-out infinite; }
+@keyframes buzzer-pulse {
+  0% { transform: scale(0.86); opacity: 0.85; }
+  100% { transform: scale(1.28); opacity: 0; }
+}
 
 .circuit-empty {
   grid-column: span 6; border: 1px dashed #34414a; padding: 18px 14px; text-align: center;
