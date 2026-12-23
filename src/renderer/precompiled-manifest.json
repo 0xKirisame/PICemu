@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "optLevels": [
+    "0",
+    "1",
+    "2",
+    "s"
+  ],
+  "entries": {
+    "ee118c2b|0": "ee118c2b-O0.json",
+    "ee118c2b|1": "ee118c2b-O1.json",
+    "ee118c2b|2": "ee118c2b-O2.json",
+    "ee118c2b|s": "ee118c2b-Os.json",
+    "ed8aeb0e|0": "ed8aeb0e-O0.json",
+    "ed8aeb0e|1": "ed8aeb0e-O1.json",
+    "ed8aeb0e|2": "ed8aeb0e-O2.json",
+    "ed8aeb0e|s": "ed8aeb0e-Os.json",
+    "18482594|0": "18482594-O0.json",
+    "18482594|1": "18482594-O1.json",
+    "18482594|2": "18482594-O2.json",
+    "18482594|s": "18482594-Os.json",
+    "6671a17c|0": "6671a17c-O0.json",
+    "6671a17c|1": "6671a17c-O1.json",
+    "6671a17c|2": "6671a17c-O2.json",
+    "6671a17c|s": "6671a17c-Os.json",
+    "ec5e2225|0": "ec5e2225-O0.json",
+    "ec5e2225|1": "ec5e2225-O1.json",
+    "ec5e2225|2": "ec5e2225-O2.json",
+    "ec5e2225|s": "ec5e2225-Os.json",
+    "8fcf6845|0": "8fcf6845-O0.json",
+    "8fcf6845|1": "8fcf6845-O1.json",
+    "8fcf6845|2": "8fcf6845-O2.json",
+    "8fcf6845|s": "8fcf6845-Os.json",
+    "776de69b|0": "776de69b-O0.json",
+    "776de69b|1": "776de69b-O1.json",
+    "776de69b|2": "776de69b-O2.json",
+    "776de69b|s": "776de69b-Os.json",
+    "21cdf98a|0": "21cdf98a-O0.json",
+    "21cdf98a|1": "21cdf98a-O1.json",
+    "21cdf98a|2": "21cdf98a-O2.json",
+    "21cdf98a|s": "21cdf98a-Os.json"
+  }
+}

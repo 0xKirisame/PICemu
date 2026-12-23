@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EXAMPLES } from './examples/index.js';
 import { PIC24HJ32GP202 } from './emulator/pic24hj32gp202.js';
 import { getPreset, normalizeCircuit, createPart } from './emulator/circuit.js';
+import { webCompile, isWebDemo } from './web-compiler.js';
 import Toolbar from './components/Toolbar.jsx';
 import Sidebar from './components/Sidebar.jsx';
 import CodeEditor from './components/CodeEditor.jsx';
@@ -45,15 +46,41 @@ function preferredEepromChip(circuit) {
   return 'i2c';
 }
 
-function buildSuccessOutput(info, duration, optLevel) {
+function buildSuccessOutput(info, duration, optLevel, web = false) {
   const lines = [];
   if (info.log) lines.push(info.log.trim());
-  lines.push(`XC16 v2.10 · -mcpu=24HJ32GP202 -O${optLevel} -g`);
+  lines.push(web ? 'Hosted web demo · precompiled with XC16 v2.10' : `XC16 v2.10 · -mcpu=24HJ32GP202 -O${optLevel} -g`);
+  lines.push(`-mcpu=24HJ32GP202 -O${optLevel} -g`);
   lines.push(`BUILD OK · ${duration} ms`);
   lines.push(`FLASH ${((info.loadedWords * 3) / 1024).toFixed(1)} KB / 33 KB (${info.loadedWords} instruction words)`);
   const warnings = info.problems.filter((p) => p.severity === 'warning').length;
   if (warnings) lines.push(`${warnings} warning${warnings === 1 ? '' : 's'} — see the Problems tab`);
   return lines.join('\n');
+}
+
+function openProjectInBrowser() {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.c,.h,text/plain';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) { resolve({ ok: false, canceled: true }); return; }
+      resolve({ ok: true, name: file.name, path: file.name, code: await file.text() });
+    };
+    input.click();
+  });
+}
+
+function downloadTextFile(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name.endsWith('.c') ? name : `${name}.c`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function buildFailureOutput(info) {
@@ -190,8 +217,9 @@ export default function App() {
     const optLevel = optRef.current;
     let res;
     try {
-      if (!window.pic24?.compile) throw new Error('Compiler IPC bridge is unavailable');
-      res = await window.pic24.compile({ code, optLevel });
+      res = window.pic24?.compile
+        ? await window.pic24.compile({ code, optLevel })
+        : await webCompile({ code, optLevel });
     } catch (err) {
       res = { ok: false, log: `Compiler error: ${err?.message || err}`, problems: [{ file: '', line: 0, col: 0, severity: 'error', message: String(err?.message || err) }] };
     }
@@ -240,7 +268,7 @@ export default function App() {
     recomputeBpAddrs(breakpointsRef.current, info);
     if (clearTerminal) setTerminalText('');
     setDeviceLog([]);
-    setOutput(buildSuccessOutput(info, duration, optLevel));
+    setOutput(buildSuccessOutput(info, duration, optLevel, isWebDemo()));
     setOutputRev((r) => r + 1);
     setConsoleTab('output');
     setSnapshot(dev.snapshot());
@@ -490,7 +518,7 @@ export default function App() {
 
   const handleOpen = useCallback(async () => {
     if (compileLockRef.current) return;
-    const res = await window.pic24?.openProject?.();
+    const res = window.pic24?.openProject ? await window.pic24.openProject() : await openProjectInBrowser();
     if (!res?.ok) return;
     setRun('paused');
     const name = (res.name || 'main.c').replace(/\.c$/i, '');
@@ -506,7 +534,14 @@ export default function App() {
   }, [compileAndLoad, setRun]);
 
   const handleSave = useCallback(async () => {
-    const res = await window.pic24?.saveProject?.({ name: projectRef.current.projectName || 'main', code: codeRef.current });
+    const name = projectRef.current.projectName || 'main';
+    if (!window.pic24?.saveProject) {
+      const file = `${name.replace(/[^\w .-]+/g, '_').trim() || 'main'}.c`;
+      downloadTextFile(file, codeRef.current);
+      appendOutput(`Downloaded ${file}`);
+      return;
+    }
+    const res = await window.pic24.saveProject({ name, code: codeRef.current });
     if (res?.ok) appendOutput(`Saved ${res.path}`);
   }, [appendOutput]);
 
@@ -584,6 +619,7 @@ export default function App() {
               {stale && <span className="dirty-dot" title="Source changed since last build" />}
             </div>
             <div className="editor-tabs-info">
+              {isWebDemo() && <span className="example-pill" title="Hosted demo: the 8 built-in examples run from precompiled XC16 builds. Editing C requires the desktop app.">Web demo · prebuilt examples</span>}
               {example && <span className="example-pill">{example.category}</span>}
               {breakHit !== null && <span className="break-pill">Paused at 0x{breakHit.toString(16).toUpperCase().padStart(6, '0')}</span>}
             </div>

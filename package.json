@@ -13,6 +13,7 @@
     "start": "electron .",
     "dev:electron": "npm run build:renderer && electron .",
     "fetch:xc16": "bash scripts/fetch-xc16.sh",
+    "precompile:web": "node scripts/precompile-examples.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:examples": "node --test tests/examples.test.mjs",
     "package": "npm run build:renderer && electron-builder --mac dir",

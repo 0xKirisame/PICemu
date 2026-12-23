@@ -4,7 +4,15 @@ A native macOS IDE and virtual electronics bench for the **Microchip PIC24HJ32GP
 
 ![PIC24 Lab](docs/screenshot.png)
 
-## Open the app
+## Try it in the browser
+
+**Live web demo:** <https://0xkirisame.github.io/PICemu/>
+
+The whole virtual lab (emulator, circuit workbench, scope, serial monitor, EEPROM viewer, registers and disassembly) runs in the browser on GitHub Pages. The eight built-in examples are shipped as precompiled XC16 builds, so they build and run immediately. Editing C or building new code requires the desktop app below, because XC16 is a native macOS toolchain.
+
+The site is deployed automatically from `main` by `.github/workflows/deploy.yml` using `npm run build:renderer` and GitHub Pages. The precompiled example builds live in `public/precompiled/` and are regenerated with `npm run precompile:web` (requires the XC16 toolchain).
+
+## Open the desktop app
 
 The built app is at:
 
