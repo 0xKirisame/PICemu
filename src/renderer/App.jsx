@@ -49,8 +49,10 @@ function preferredEepromChip(circuit) {
 function buildSuccessOutput(info, duration, optLevel, web = false) {
   const lines = [];
   if (info.log) lines.push(info.log.trim());
-  lines.push(web ? 'Hosted web demo · precompiled with XC16 v2.10' : `XC16 v2.10 · -mcpu=24HJ32GP202 -O${optLevel} -g`);
-  lines.push(`-mcpu=24HJ32GP202 -O${optLevel} -g`);
+  if (!web) {
+    lines.push(`XC16 v2.10 · -mcpu=24HJ32GP202 -O${optLevel} -g`);
+    lines.push(`-mcpu=24HJ32GP202 -O${optLevel} -g`);
+  }
   lines.push(`BUILD OK · ${duration} ms`);
   lines.push(`FLASH ${((info.loadedWords * 3) / 1024).toFixed(1)} KB / 33 KB (${info.loadedWords} instruction words)`);
   const warnings = info.problems.filter((p) => p.severity === 'warning').length;
@@ -619,7 +621,7 @@ export default function App() {
               {stale && <span className="dirty-dot" title="Source changed since last build" />}
             </div>
             <div className="editor-tabs-info">
-              {isWebDemo() && <span className="example-pill" title="Hosted demo: the 8 built-in examples run from precompiled XC16 builds. Editing C requires the desktop app.">Web demo · prebuilt examples</span>}
+              {isWebDemo() && <span className="example-pill" title="Built-in C-subset compiler: compiles edited C to PIC24 machine code in your browser. Native XC16 is used by the desktop app.">Web demo · built-in C compiler</span>}
               {example && <span className="example-pill">{example.category}</span>}
               {breakHit !== null && <span className="break-pill">Paused at 0x{breakHit.toString(16).toUpperCase().padStart(6, '0')}</span>}
             </div>

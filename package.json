@@ -2,7 +2,7 @@
   "name": "pic24-lab",
   "productName": "PIC24 Lab",
   "version": "1.0.0",
-  "description": "A visual PIC24HJ32GP202 emulator, C IDE and virtual electronics lab for macOS.",
+  "description": "A visual PIC24HJ32GP202 emulator, C IDE and virtual electronics lab for macOS and the web.",
   "author": "PIC24 Lab",
   "license": "MIT",
   "type": "module",
@@ -13,7 +13,6 @@
     "start": "electron .",
     "dev:electron": "npm run build:renderer && electron .",
     "fetch:xc16": "bash scripts/fetch-xc16.sh",
-    "precompile:web": "node scripts/precompile-examples.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:examples": "node --test tests/examples.test.mjs",
     "package": "npm run build:renderer && electron-builder --mac dir",
@@ -44,7 +43,7 @@
   "build": {
     "appId": "dev.pic24lab.studio",
     "productName": "PIC24 Lab",
-    "copyright": "PIC24 Lab — emulator core portions MIT (silinx-pic24)",
+    "copyright": "PIC24 Lab \u2014 emulator core portions MIT (silinx-pic24)",
     "directories": {
       "output": "release",
       "buildResources": "build"
